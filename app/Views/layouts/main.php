@@ -5,7 +5,9 @@
     <meta http-equiv="X-UA-Compatible" content="IE=edge">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="description" content="Sistem Informasi Manajemen Pegawai BGTK">
-    <title><?= $page_title ?? 'SIMPEG' ?> &mdash; BGTK</title>
+    <meta name="csrf-token-name" content="<?= esc(csrf_token()) ?>">
+    <meta name="csrf-token-hash" content="<?= esc(csrf_hash()) ?>">
+    <title><?= esc($page_title ?? 'SIMPEG') ?> &mdash; BGTK</title>
     <link rel="icon" type="image/png" href="https://bgtklampung.kemendikdasmen.go.id/themes/template1/img/Tutwuri.png">
     <link rel="shortcut icon" type="image/png" href="https://bgtklampung.kemendikdasmen.go.id/themes/template1/img/Tutwuri.png">
 
@@ -461,8 +463,8 @@ $__noSidebar = ($__role === 'pegawai');
                 <a href="<?= base_url($back_url) ?>" class="btn-back"><i class="fas fa-arrow-left"></i> Kembali</a>
                 <?php endif; ?>
                 <span class="page-title">
-                    <i class="<?= $title_icon ?? 'fas fa-id-card' ?>" style="color:var(--accent);margin-right:8px;"></i>
-                    <?= $page_title ?? 'Profil Pegawai' ?>
+                    <i class="<?= esc($title_icon ?? 'fas fa-id-card', 'attr') ?>" style="color:var(--accent);margin-right:8px;"></i>
+                    <?= esc($page_title ?? 'Profil Pegawai') ?>
                 </span>
             </div>
             <div class="topbar-right">
@@ -470,19 +472,22 @@ $__noSidebar = ($__role === 'pegawai');
                     <i class="fas fa-sun" id="theme-toggle-icon"></i>
                     <span id="theme-toggle-text">Light Mode</span>
                 </button>
-                <a href="<?= base_url('logout') ?>" class="btn-logout confirm-logout">
-                    <i class="fas fa-sign-out-alt"></i> Logout
-                </a>
+                <form method="POST" action="<?= base_url('logout') ?>" style="display:inline;margin:0;">
+                    <?= csrf_field() ?>
+                    <button type="submit" class="btn-logout confirm-logout" style="cursor:pointer;">
+                        <i class="fas fa-sign-out-alt"></i> Logout
+                    </button>
+                </form>
             </div>
         </div>
 
         <!-- MAIN CONTENT -->
         <div id="main-content">
             <?php if (session()->getFlashdata('success')): ?>
-            <div class="alert-dark alert-success-dark"><i class="fas fa-check-circle"></i> <?= session()->getFlashdata('success') ?></div>
+            <div class="alert-dark alert-success-dark"><i class="fas fa-check-circle"></i> <?= esc(session()->getFlashdata('success')) ?></div>
             <?php endif; ?>
             <?php if (session()->getFlashdata('error')): ?>
-            <div class="alert-dark alert-danger-dark"><i class="fas fa-exclamation-circle"></i> <?= session()->getFlashdata('error') ?></div>
+            <div class="alert-dark alert-danger-dark"><i class="fas fa-exclamation-circle"></i> <?= esc(session()->getFlashdata('error')) ?></div>
             <?php endif; ?>
 
             <?= $this->renderSection('content') ?>
@@ -518,6 +523,11 @@ function closeSidebar() { document.getElementById('sidebar')?.classList.remove('
 document.getElementById('sidebar-toggle')?.addEventListener('click', openSidebar);
 
 $(document).ready(function () {
+    var csrfHashMeta = document.querySelector('meta[name="csrf-token-hash"]');
+    if (csrfHashMeta && csrfHashMeta.content) {
+        $.ajaxSetup({ headers: { 'X-CSRF-TOKEN': csrfHashMeta.content } });
+    }
+
     // DataTables auto-init
     $('table.auto-datatable').each(function () {
         if (!$.fn.DataTable.isDataTable(this)) {

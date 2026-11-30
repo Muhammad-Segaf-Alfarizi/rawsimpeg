@@ -37,13 +37,6 @@ $statusBadge = static function (string $st): string {
     .sdm-collapsed .sdm-group:nth-child(n+4) { display:none; }
     .alias-chips { display:flex; flex-wrap:wrap; gap:6px; }
     .alias-chips .pg-chip { padding:3px 10px; font-size:11.5px; }
-    /* Toggle Switch */
-    .pg-switch { position:relative; display:inline-block; width:44px; height:24px; flex-shrink:0; }
-    .pg-switch input { opacity:0; width:0; height:0; position:absolute; }
-    .pg-switch-slider { position:absolute; cursor:pointer; top:0;left:0;right:0;bottom:0; background:var(--border); border-radius:24px; transition:.25s; }
-    .pg-switch-slider:before { content:''; position:absolute; height:18px; width:18px; left:3px; bottom:3px; background:#fff; border-radius:50%; transition:.25s; box-shadow:0 1px 3px rgba(0,0,0,.3); }
-    .pg-switch input:checked + .pg-switch-slider { background:var(--accent); }
-    .pg-switch input:checked + .pg-switch-slider:before { transform:translateX(20px); }
 </style>
 
 <!-- FILTER & LEGENDA -->
@@ -114,6 +107,7 @@ $statusBadge = static function (string $st): string {
                         <th style="min-width:340px;">Nama (Rincian SDM per Peran / Kabupaten / Lokus)</th>
                         <th style="min-width:150px;">Tanggal Pelaksanaan</th>
                         <th style="min-width:150px;">Tempat Kegiatan</th>
+                        <th style="text-align:center;min-width:105px;">SPT</th>
                         <th style="text-align:center;">Ket</th>
                         <?php if ($canEdit): ?><th style="text-align:center;width:130px;">Aksi</th><?php endif; ?>
                     </tr>
@@ -132,6 +126,7 @@ $statusBadge = static function (string $st): string {
                         $stEfektif = 'DONE';
                     }
                     $ketTrim   = trim((string) ($k['catatan_ket'] ?? ''));
+                    $fileSpt   = trim((string) ($k['file_spt'] ?? ''));
                 ?>
                     <tr class="row-kegiatan" style="--row-color:<?= esc($warna) ?>;"
                         data-tim="<?= esc($k['tim_kerja'] ?? '') ?>" data-status="<?= esc($stEfektif) ?>">
@@ -198,6 +193,17 @@ $statusBadge = static function (string $st): string {
                             <div class="keg-meta" style="color:var(--text-secondary);"><i class="fas fa-map-marker-alt" style="color:var(--danger);"></i> <?= esc(str_replace(' | ', "\n", $k['tempat_lokus'] ?: '-')) ?></div>
                         </td>
                         <td style="text-align:center;">
+                            <?php if ($fileSpt !== ''): ?>
+                                <a href="<?= esc($fileSpt) ?>" target="_blank" rel="noopener noreferrer"
+                                   class="btn-info-dark btn-sm-custom" style="justify-content:center;white-space:nowrap;"
+                                   title="Buka SPT Kode <?= esc($k['kode_kegiatan']) ?> — <?= esc($k['nama_kegiatan']) ?> di Google Drive">
+                                    <i class="fas fa-file-alt"></i> Lihat SPT
+                                </a>
+                            <?php else: ?>
+                                <span style="color:var(--text-muted);font-size:12px;" title="Belum ada lampiran SPT">—</span>
+                            <?php endif; ?>
+                        </td>
+                        <td style="text-align:center;">
                             <?= $statusBadge($stEfektif) ?>
                             <?php if ($ketTrim !== '' && $ketTrim !== '-' && !in_array(strtoupper($ketTrim), ['DONE', 'TERJADWAL', 'DARING'], true)): ?>
                                 <div class="keg-meta" style="margin-top:4px;font-size:11px;"><?= esc($ketTrim) ?></div>
@@ -206,7 +212,7 @@ $statusBadge = static function (string $st): string {
                         <?php if ($canEdit):
                             $kMeta = array_intersect_key($k, array_flip([
                                 'id_kegiatan', 'kode_kegiatan', 'nama_kegiatan', 'tim_kerja', 'warna_hex', 'kuota_keterangan',
-                                'tanggal_mulai', 'tanggal_selesai', 'rentang_tanggal_teks', 'tempat_lokus', 'status_kegiatan', 'catatan_ket',
+                                'tanggal_mulai', 'tanggal_selesai', 'rentang_tanggal_teks', 'tempat_lokus', 'status_kegiatan', 'catatan_ket', 'file_spt',
                             ]));
                         ?>
                         <td>
@@ -219,10 +225,13 @@ $statusBadge = static function (string $st): string {
                                         onclick='bukaModalEditKegiatan(<?= json_encode($kMeta, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)'>
                                         <i class="fas fa-edit"></i> Edit
                                     </button>
-                                    <a href="<?= base_url('kegiatan/hapus/' . $k['id_kegiatan']) ?>" class="btn-danger-dark btn-sm-custom js-hapus-kegiatan"
-                                       data-label="Kode <?= esc($k['kode_kegiatan']) ?> — <?= esc($k['nama_kegiatan']) ?>" data-jml="<?= $jmlSdm ?>" title="Hapus kegiatan beserta seluruh penugasannya">
-                                        <i class="fas fa-trash"></i>
-                                    </a>
+                                    <form method="POST" action="<?= base_url('kegiatan/hapus/' . (int) $k['id_kegiatan']) ?>" class="js-form-hapus-kegiatan" style="display:inline;margin:0;"
+                                          data-label="Kode <?= esc($k['kode_kegiatan']) ?> — <?= esc($k['nama_kegiatan']) ?>" data-jml="<?= (int) $jmlSdm ?>">
+                                        <?= csrf_field() ?>
+                                        <button type="submit" class="btn-danger-dark btn-sm-custom" title="Hapus kegiatan beserta seluruh penugasannya" style="cursor:pointer;">
+                                            <i class="fas fa-trash"></i>
+                                        </button>
+                                    </form>
                                 </div>
                             </div>
                         </td>
@@ -297,9 +306,36 @@ $kegForm = static function (string $p, array $timOpts): string {
             <textarea name="tempat_lokus" id="<?= $p ?>Tempat" class="form-control-dark sm" rows="2" placeholder="Azana Hotel (Bandar Lampung)"></textarea>
         </div>
     </div>
-    <div class="form-group" style="margin-bottom:0;">
+    <div class="form-group">
         <label class="form-label-dark">Catatan Keterangan</label>
         <input type="text" name="catatan_ket" id="<?= $p ?>Catatan" class="form-control-dark sm" placeholder="7 Kelas 6 lokus / DONE">
+    </div>
+    <div class="form-group" style="margin-bottom:0;">
+        <label class="form-label-dark">
+            <i class="fas fa-file-upload" style="color:var(--accent-light);margin-right:4px;"></i>
+            Upload Dokumen SPT / SK <span style="color:var(--text-muted);font-weight:400;">(Opsional)</span>
+        </label>
+        <?php if ($p === 'edit'): ?>
+            <div id="editInfoSptSaatIni" style="display:none;margin-bottom:8px;padding:8px 12px;border-radius:var(--radius-sm);background:rgba(16,185,129,0.1);border:1px solid rgba(16,185,129,0.3);align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+                <div style="display:flex;align-items:center;gap:8px;font-size:12.5px;">
+                    <i class="fas fa-check-circle" style="color:#10b981;"></i>
+                    <span style="color:var(--text-primary);">SPT terlampir:</span>
+                    <a href="#" id="editLinkSptSaatIni" target="_blank" rel="noopener noreferrer" style="color:var(--accent-light);font-weight:600;text-decoration:underline;">
+                        <i class="fas fa-external-link-alt"></i> Buka File SPT di Drive
+                    </a>
+                </div>
+                <label style="display:inline-flex;align-items:center;gap:6px;margin:0;cursor:pointer;font-size:12px;color:#f87171;">
+                    <input type="checkbox" name="hapus_file_spt" id="editHapusFileSpt" value="1" style="accent-color:#ef4444;">
+                    <span>Hapus lampiran SPT</span>
+                </label>
+            </div>
+        <?php endif; ?>
+        <input type="file" name="file_spt" id="<?= $p ?>FileSpt" class="form-control-dark sm"
+               accept=".pdf,.doc,.docx,.jpg,.jpeg,.png" style="padding:5px 10px;height:auto;"
+               <?php if ($p === 'edit'): ?>onchange="if (this.files && this.files.length) { const cb = document.getElementById('editHapusFileSpt'); if (cb) cb.checked = false; }"<?php endif; ?>>
+        <small style="display:block;margin-top:4px;font-size:11.5px;color:var(--text-muted);">
+            Format PDF, DOC/DOCX, JPG, atau PNG (maks. 15 MB). Otomatis disimpan ke folder baru <strong>SPT Kegiatan</strong> di Google Drive dengan nama <em>Kode - Nama Kegiatan</em>.<?= $p === 'edit' ? ' Kosongkan jika tidak ingin mengganti file.' : '' ?>
+        </small>
     </div>
     <?php return ob_get_clean();
 };
@@ -308,7 +344,7 @@ $kegForm = static function (string $p, array $timOpts): string {
 <!-- MODAL TAMBAH KEGIATAN -->
 <div class="modal fade" id="modalTambahKegiatan" tabindex="-1" role="dialog" aria-hidden="true">
     <div class="modal-dialog modal-lg" role="document">
-        <form action="<?= base_url('kegiatan/simpan') ?>" method="post" class="modal-content">
+        <form action="<?= base_url('kegiatan/simpan') ?>" method="post" enctype="multipart/form-data" class="modal-content">
             <?= csrf_field() ?>
             <div class="modal-header">
                 <h5 class="modal-title"><i class="fas fa-plus-circle" style="color:var(--accent);margin-right:8px;"></i>Tambah Kegiatan</h5>
@@ -325,7 +361,7 @@ $kegForm = static function (string $p, array $timOpts): string {
 <!-- MODAL EDIT KEGIATAN -->
 <div class="modal fade" id="modalEditKegiatan" tabindex="-1" role="dialog" aria-hidden="true">
     <div class="modal-dialog modal-lg" role="document">
-        <form action="<?= base_url('kegiatan/update') ?>" method="post" class="modal-content">
+        <form action="<?= base_url('kegiatan/update') ?>" method="post" enctype="multipart/form-data" class="modal-content">
             <?= csrf_field() ?>
             <input type="hidden" name="id_kegiatan" id="editId">
             <div class="modal-header">
@@ -394,6 +430,7 @@ $kegForm = static function (string $p, array $timOpts): string {
                     </div>
 
                     <form id="formTambahSdmKegiatan" onsubmit="submitTambahSdm(event)">
+                        <?= csrf_field() ?>
                         <input type="hidden" name="id_kegiatan" id="sdmIdKegiatan">
                         <div class="row">
                             <div class="col-lg-4 form-group">
@@ -435,13 +472,11 @@ $kegForm = static function (string $p, array $timOpts): string {
                             </div>
                             <div class="col-lg-2 form-group">
                                 <label class="form-label-dark">Tahap</label>
-                                <div style="display:flex;align-items:center;gap:8px;padding-top:4px;">
-                                    <label class="pg-switch" title="Aktifkan untuk membuat penugasan Tahap 1 & Tahap 2 sekaligus">
-                                        <input type="checkbox" id="sdmDuaTahap" onchange="updateLabelTahap()">
-                                        <span class="pg-switch-slider"></span>
-                                    </label>
-                                    <span id="labelTahapStatus" style="font-size:12px;color:var(--text-muted);font-weight:600;">1 Tahap</span>
-                                </div>
+                                <select name="tahap" id="sdmTahap" class="form-control-dark sm">
+                                    <option value="">—</option>
+                                    <option value="Tahap 1">Tahap 1</option>
+                                    <option value="Tahap 2">Tahap 2</option>
+                                </select>
                             </div>
                         </div>
                         <div class="row" style="align-items:flex-end;">
@@ -539,12 +574,12 @@ document.querySelectorAll('.js-toggle-sdm').forEach(btn => btn.addEventListener(
 
 <?php if ($canEdit): ?>
 // ── Kegiatan ────────────────────────────────────────────────────────
-document.querySelectorAll('.js-hapus-kegiatan').forEach(a => a.addEventListener('click', e => {
+document.querySelectorAll('.js-form-hapus-kegiatan').forEach(form => form.addEventListener('submit', e => {
     e.preventDefault();
-    const jml = Number(a.dataset.jml || 0);
-    pgConfirm(`${a.dataset.label} akan dihapus${jml ? ` beserta ${jml} penugasan SDM-nya` : ''}. Tindakan ini tidak bisa dibatalkan.`,
+    const jml = Number(form.dataset.jml || 0);
+    pgConfirm(`${form.dataset.label} akan dihapus${jml ? ` beserta ${jml} penugasan SDM-nya` : ''}. Tindakan ini tidak bisa dibatalkan.`,
         { title: 'Hapus Kegiatan', okText: 'Hapus', danger: true })
-        .then(ok => { if (ok) window.location.href = a.href; });
+        .then(ok => { if (ok) form.submit(); });
 }));
 
 function syncWarnaTim(timVal, targetId) {
@@ -596,6 +631,23 @@ function bukaModalEditKegiatan(k) {
     set('editKuota', k.kuota_keterangan);
     set('editTempat', k.tempat_lokus);
     set('editCatatan', k.catatan_ket);
+
+    const fileInput = document.getElementById('editFileSpt');
+    if (fileInput) fileInput.value = '';
+    const hapusCb = document.getElementById('editHapusFileSpt');
+    if (hapusCb) hapusCb.checked = false;
+    const infoSpt = document.getElementById('editInfoSptSaatIni');
+    const linkSpt = document.getElementById('editLinkSptSaatIni');
+    if (infoSpt && linkSpt) {
+        if (k.file_spt) {
+            linkSpt.href = k.file_spt;
+            infoSpt.style.display = 'flex';
+        } else {
+            linkSpt.href = '#';
+            infoSpt.style.display = 'none';
+        }
+    }
+
     // Default centang sinkronisasi SDM kecuali untuk kegiatan multi-tahap (Kode 8 & 34)
     const syncCb = document.getElementById('editSyncSdmDates');
     if (syncCb) syncCb.checked = !['8', '34'].includes(String(k.kode_kegiatan));
@@ -605,13 +657,6 @@ function bukaModalEditKegiatan(k) {
 // ── Kelola SDM ──────────────────────────────────────────────────────
 let currentModalIdKegiatan = 0;
 let currentSdmRows = []; // Data penugasan yang sudah terplot untuk cek duplikat
-
-function updateLabelTahap() {
-    const on = document.getElementById('sdmDuaTahap').checked;
-    const label = document.getElementById('labelTahapStatus');
-    label.textContent = on ? '2 Tahap' : '1 Tahap';
-    label.style.color = on ? 'var(--accent-light)' : 'var(--text-muted)';
-}
 
 function updateAutoZona() {
     const peran = document.getElementById('sdmKategoriPeran').value;
@@ -713,9 +758,8 @@ function bukaModalKelolaSdm(idKegiatan) {
     currentSdmRows = [];
     document.getElementById('sdmIdKegiatan').value = idKegiatan;
     document.getElementById('tbodyRincianSdmKegiatan').innerHTML = '<tr><td colspan="9" class="pg-empty"><i class="fas fa-spinner fa-spin"></i> Memuat...</td></tr>';
-    // Reset toggle tahap
-    document.getElementById('sdmDuaTahap').checked = false;
-    updateLabelTahap();
+    // Reset pilihan tahap ke default (—)
+    document.getElementById('sdmTahap').value = '';
     $('#modalKelolaSdm').modal('show');
     muatRincianKegiatan(idKegiatan, true);
 }
@@ -772,7 +816,7 @@ function submitTambahSdm(e) {
     e.preventDefault();
     const form = e.target;
     const nip = document.getElementById('sdmSelectNip').value;
-    const duaTahap = document.getElementById('sdmDuaTahap').checked;
+    const tahapVal = document.getElementById('sdmTahap').value;
 
     // Cek apakah pegawai sudah ditugaskan di kegiatan ini
     const sudahAda = currentSdmRows.filter(p => p.nip === nip);
@@ -780,51 +824,24 @@ function submitTambahSdm(e) {
     const namaPegawai = namaOpt ? namaOpt.dataset.label || namaOpt.textContent : nip;
 
     function doSubmit() {
-        if (duaTahap) {
-            // Submit dua kali: Tahap 1 lalu Tahap 2
-            const fd1 = new FormData(form);
-            fd1.set('tahap', 'Tahap 1');
-            pgPost('<?= base_url('kegiatan/penugasan/simpan') ?>', fd1).then(res1 => {
-                if (res1.status !== 'ok') {
-                    pgToast(res1.message || 'Gagal menyimpan penugasan Tahap 1', 'danger');
-                    return;
-                }
-                const fd2 = new FormData(form);
-                fd2.set('tahap', 'Tahap 2');
-                pgPost('<?= base_url('kegiatan/penugasan/simpan') ?>', fd2).then(res2 => {
-                    if (res2.status === 'ok') {
-                        pgToast(`${namaPegawai} berhasil ditugaskan untuk Tahap 1 & Tahap 2.`);
-                    } else {
-                        pgToast(`Tahap 1 berhasil, tetapi Tahap 2 gagal: ${res2.message || 'Error'}`, 'warning');
-                    }
-                    document.getElementById('sdmSelectNip').value = '';
-                    document.getElementById('filterDropdownPegawai').value = '';
-                    filterOpsiPegawai('');
-                    muatRincianKegiatan(currentModalIdKegiatan);
-                });
-            });
-        } else {
-            // Submit 1 tahap (tanpa label tahap)
-            const fd = new FormData(form);
-            fd.set('tahap', '');
-            pgPost('<?= base_url('kegiatan/penugasan/simpan') ?>', fd).then(res => {
-                if (res.status === 'ok') {
-                    pgToast(res.message);
-                    document.getElementById('sdmSelectNip').value = '';
-                    document.getElementById('filterDropdownPegawai').value = '';
-                    filterOpsiPegawai('');
-                    muatRincianKegiatan(currentModalIdKegiatan);
-                } else {
-                    pgToast(res.message || 'Gagal menyimpan penugasan', 'danger');
-                }
-            });
-        }
+        const fd = new FormData(form);
+        pgPost('<?= base_url('kegiatan/penugasan/simpan') ?>', fd).then(res => {
+            if (res.status === 'ok') {
+                pgToast(res.message);
+                document.getElementById('sdmSelectNip').value = '';
+                document.getElementById('filterDropdownPegawai').value = '';
+                filterOpsiPegawai('');
+                muatRincianKegiatan(currentModalIdKegiatan);
+            } else {
+                pgToast(res.message || 'Gagal menyimpan penugasan', 'danger');
+            }
+        });
     }
 
     if (sudahAda.length > 0) {
         const tahapList = sudahAda.map(p => p.tahap || '—').join(', ');
         pgConfirm(
-            `${namaPegawai} sudah ditugaskan pada kegiatan ini (${sudahAda.length}x, Tahap: ${tahapList}). Apakah yakin ingin menambahkannya lagi${duaTahap ? ' untuk 2 tahap' : ''}?`,
+            `${namaPegawai} sudah ditugaskan pada kegiatan ini (${sudahAda.length}x, Tahap: ${tahapList}). Apakah yakin ingin menambahkannya lagi${tahapVal ? ` (${tahapVal})` : ''}?`,
             { title: 'Pegawai Sudah Terdaftar', okText: 'Ya, Tambahkan Lagi', danger: false }
         ).then(ok => {
             if (ok) doSubmit();

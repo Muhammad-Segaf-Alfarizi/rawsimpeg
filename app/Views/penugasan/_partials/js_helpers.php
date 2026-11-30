@@ -50,10 +50,21 @@ function pgConfirm(message, { title = 'Konfirmasi', okText = 'Ya, lanjutkan', da
     });
 }
 
-/** POST AJAX ke endpoint CI4, mengembalikan JSON. */
+/** POST AJAX ke endpoint CI4 (otomatis menyertakan token CSRF), mengembalikan JSON. */
 function pgPost(url, data) {
-    const body = data instanceof FormData ? data : new URLSearchParams(data || {});
-    return fetch(url, { method: 'POST', headers: { 'X-Requested-With': 'XMLHttpRequest' }, body })
+    const csrfName = document.querySelector('meta[name="csrf-token-name"]')?.content || '';
+    const csrfHash = document.querySelector('meta[name="csrf-token-hash"]')?.content || '';
+    let body;
+    if (data instanceof FormData) {
+        body = data;
+        if (csrfName && !body.has(csrfName)) body.append(csrfName, csrfHash);
+    } else {
+        body = new URLSearchParams(data || {});
+        if (csrfName && !body.has(csrfName)) body.append(csrfName, csrfHash);
+    }
+    const headers = { 'X-Requested-With': 'XMLHttpRequest' };
+    if (csrfHash) headers['X-CSRF-TOKEN'] = csrfHash;
+    return fetch(url, { method: 'POST', headers, body })
         .then(r => r.json())
         .catch(() => ({ status: 'error', message: 'Gagal menghubungi server.' }));
 }

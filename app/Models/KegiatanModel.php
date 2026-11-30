@@ -19,11 +19,29 @@ class KegiatanModel extends Model
         'rentang_tanggal_teks',
         'tempat_lokus',
         'status_kegiatan',
-        'catatan_ket'
+        'catatan_ket',
+        'file_spt',
     ];
     protected $useTimestamps    = false;
 
+    private static bool $schemaChecked = false;
     private static bool $autoDoneSynced = false;
+
+    /**
+     * Pastikan kolom `file_spt` tersedia pada tabel `kegiatan` (aman untuk localhost & hosting).
+     */
+    public function ensureSchema(): void
+    {
+        if (self::$schemaChecked) {
+            return;
+        }
+        self::$schemaChecked = true;
+
+        $db = \Config\Database::connect();
+        if (! $db->fieldExists('file_spt', $this->table)) {
+            $db->query("ALTER TABLE `{$this->table}` ADD COLUMN `file_spt` VARCHAR(255) NULL DEFAULT NULL AFTER `catatan_ket`");
+        }
+    }
 
     /**
      * Otomatis ubah status_kegiatan menjadi DONE apabila tanggal pelaksanaan
@@ -31,6 +49,7 @@ class KegiatanModel extends Model
      */
     public function syncAutoDoneStatuses(): void
     {
+        $this->ensureSchema();
         if (self::$autoDoneSynced) {
             return;
         }

@@ -48,7 +48,9 @@
                     $ket = '-'; $tglM = '-'; $tglS = '-';
                     if ($st) {
                         $ket   = esc($st['keterangan'] ?? '-');
-                        if (!empty($st['file'])) $ket .= ' &nbsp;<a href="'.esc($st['file']).'" target="_blank" style="font-size:11px;">[SPT]</a>';
+                        if (!empty($st['file']) && preg_match('#^https?://#i', (string) $st['file'])) {
+                            $ket .= ' &nbsp;<a href="' . esc($st['file']) . '" target="_blank" rel="noopener noreferrer" style="font-size:11px;">[SPT]</a>';
+                        }
                         $tglM  = $st['tanggal_mulai']   ? date('d M Y', strtotime($st['tanggal_mulai']))   : '-';
                         $tglS  = $st['tanggal_selesai'] ? date('d M Y', strtotime($st['tanggal_selesai'])) : '-';
                         $stBadge = match($st['status']) {

@@ -9,7 +9,7 @@
         <?php if (!empty($errors)): ?>
         <div class="alert-dark alert-danger-dark">
             <i class="fas fa-exclamation-circle"></i>
-            <?= implode('<br>', $errors) ?>
+            <?= implode('<br>', array_map('esc', $errors)) ?>
         </div>
         <?php endif; ?>
 

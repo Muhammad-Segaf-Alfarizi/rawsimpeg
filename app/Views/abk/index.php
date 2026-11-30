@@ -88,9 +88,12 @@ $efektivitas = ($totalWt > 0) ? min(100, round(($totalWt / 75000) * 100, 1)) : 0
                             ]), ENT_QUOTES) ?>)" title="Edit">
                                 <i class="fas fa-edit"></i> Edit
                             </button>
-                            <a href="<?= base_url('abk/hapus/' . urlencode($nip) . '/' . $a['id_abk']) ?>" class="btn-danger-dark btn-sm-custom confirm-delete" title="Hapus">
-                                <i class="fas fa-trash"></i>
-                            </a>
+                            <form method="POST" action="<?= base_url('abk/hapus/' . urlencode($nip) . '/' . (int) $a['id_abk']) ?>" style="display:inline;margin:0;">
+                                <?= csrf_field() ?>
+                                <button type="submit" class="btn-danger-dark btn-sm-custom confirm-delete" title="Hapus" style="cursor:pointer;">
+                                    <i class="fas fa-trash"></i>
+                                </button>
+                            </form>
                         </td>
                         <?php endif; ?>
                     </tr>

@@ -2,6 +2,7 @@
 
 namespace App\Controllers;
 
+use App\Libraries\GDriveLibrary;
 use App\Models\KegiatanModel;
 use App\Models\PenugasanModel;
 use App\Models\PegawaiModel;
@@ -22,6 +23,7 @@ class Penugasan extends BaseController
         $this->penugasanModel = new PenugasanModel();
         $this->pegawaiModel   = new PegawaiModel();
         $this->riwayatModel   = new RiwayatStatusModel();
+        $this->kegiatanModel->ensureSchema();
     }
 
     // ─── 1. HALAMAN KODE DAN SDM (/kegiatan) ────────────────────────────────────
@@ -139,6 +141,11 @@ class Penugasan extends BaseController
             return redirect()->back()->with('error', "Kode Kegiatan {$kode} sudah terdaftar.");
         }
 
+        $sptRes = $this->processSptUpload($kode, $nama);
+        if (! $sptRes['ok']) {
+            return redirect()->back()->with('error', $sptRes['error']);
+        }
+
         $this->kegiatanModel->insert([
             'kode_kegiatan'        => $kode,
             'nama_kegiatan'        => $nama,
@@ -151,9 +158,15 @@ class Penugasan extends BaseController
             'tempat_lokus'         => $tempat,
             'status_kegiatan'      => $status,
             'catatan_ket'          => $catatanKet,
+            'file_spt'             => $sptRes['url'],
         ]);
 
-        return redirect()->to(base_url('kegiatan'))->with('success', "Kegiatan Kode {$kode} ({$nama}) berhasil ditambahkan.");
+        $msg = "Kegiatan Kode {$kode} ({$nama}) berhasil ditambahkan.";
+        if ($sptRes['uploaded']) {
+            $msg .= ' File SPT berhasil diunggah ke folder SPT Kegiatan di Google Drive.';
+        }
+
+        return redirect()->to(base_url('kegiatan'))->with('success', $msg);
     }
 
     public function update()
@@ -171,6 +184,7 @@ class Penugasan extends BaseController
         $status       = trim((string) $this->request->getPost('status_kegiatan')) ?: 'TERJADWAL';
         $catatanKet   = trim((string) $this->request->getPost('catatan_ket')) ?: $status;
         $syncSdmDates = $this->request->getPost('sync_sdm_dates') !== '0';
+        $hapusFileSpt = $this->request->getPost('hapus_file_spt') === '1';
 
         $endDate = $tglSelesai ?: $tglMulai;
         if ($endDate && $endDate !== '0000-00-00' && $endDate < date('Y-m-d')) {
@@ -185,14 +199,44 @@ class Penugasan extends BaseController
         }
 
         $oldKeg = $this->kegiatanModel->find($idKegiatan);
+        if (!$oldKeg) {
+            return redirect()->back()->with('error', 'Data kegiatan tidak ditemukan.');
+        }
+
+        $dupKode = $this->kegiatanModel
+            ->where('kode_kegiatan', $kode)
+            ->where('id_kegiatan !=', $idKegiatan)
+            ->first();
+        if ($dupKode) {
+            return redirect()->back()->with('error', "Kode Kegiatan {$kode} sudah digunakan oleh kegiatan lain.");
+        }
+
+        $oldFileSpt = !empty($oldKeg['file_spt']) ? (string) $oldKeg['file_spt'] : null;
+        $sptRes     = $this->processSptUpload($kode, $nama, $oldFileSpt, $hapusFileSpt);
+        if (! $sptRes['ok']) {
+            return redirect()->back()->with('error', $sptRes['error']);
+        }
+
+        // Jika SPT lama tetap dipakai tetapi Kode atau Nama Kegiatan berubah, selaraskan nama file di Google Drive
+        if (
+            ! $sptRes['uploaded']
+            && ! $sptRes['removed']
+            && ! empty($sptRes['url'])
+            && (((string) ($oldKeg['kode_kegiatan'] ?? '')) !== $kode || ((string) ($oldKeg['nama_kegiatan'] ?? '')) !== $nama)
+        ) {
+            try {
+                $this->createGDrive()->renameSptFile($sptRes['url'], $kode, $nama);
+            } catch (\Throwable $e) {
+                log_message('error', 'Sinkronisasi nama SPT GDrive gagal: ' . $e->getMessage());
+            }
+        }
 
         // Jika tanggal_mulai / tanggal_selesai diubah dan teks rentang masih sama dengan yang lama, perbarui otomatis
         if ($tglMulai && $tglSelesai) {
-            $datesChanged = !$oldKeg
-                || ($oldKeg['tanggal_mulai'] ?? null) !== $tglMulai
+            $datesChanged = ($oldKeg['tanggal_mulai'] ?? null) !== $tglMulai
                 || ($oldKeg['tanggal_selesai'] ?? null) !== $tglSelesai;
 
-            if ($rentangTeks === '' || ($datesChanged && $oldKeg && $rentangTeks === trim((string) ($oldKeg['rentang_tanggal_teks'] ?? '')))) {
+            if ($rentangTeks === '' || ($datesChanged && $rentangTeks === trim((string) ($oldKeg['rentang_tanggal_teks'] ?? '')))) {
                 $rentangTeks = formatRentangTanggalIndo($tglMulai, $tglSelesai);
             }
         }
@@ -209,6 +253,7 @@ class Penugasan extends BaseController
             'tempat_lokus'         => $tempat,
             'status_kegiatan'      => $status,
             'catatan_ket'          => $catatanKet,
+            'file_spt'             => $sptRes['url'],
         ]);
 
         // Sinkronkan tanggal mulai, tanggal selesai, dan jumlah hari ke seluruh penugasan SDM pada kegiatan ini
@@ -227,6 +272,11 @@ class Penugasan extends BaseController
         }
 
         $msg = "Kegiatan Kode {$kode} berhasil diperbarui.";
+        if ($sptRes['uploaded']) {
+            $msg .= ' File SPT berhasil diunggah ke Google Drive.';
+        } elseif ($sptRes['removed']) {
+            $msg .= ' Lampiran SPT telah dihapus.';
+        }
         if ($syncedCount > 0 && $tglMulai && $tglSelesai) {
             $jmlHr = hitungHariPenuh($tglMulai, $tglSelesai);
             $msg .= " Tanggal tugas & jumlah hari ({$jmlHr} hari) untuk {$syncedCount} pegawai telah disinkronkan.";
@@ -242,10 +292,114 @@ class Penugasan extends BaseController
             return redirect()->back()->with('error', 'Kegiatan tidak ditemukan.');
         }
 
+        if (!empty($keg['file_spt'])) {
+            try {
+                $this->createGDrive()->delete((string) $keg['file_spt']);
+            } catch (\Throwable $e) {
+                log_message('error', 'Gagal menghapus SPT GDrive saat hapus kegiatan: ' . $e->getMessage());
+            }
+        }
+
         $this->penugasanModel->where('id_kegiatan', $idKegiatan)->delete();
         $this->kegiatanModel->delete($idKegiatan);
 
         return redirect()->to(base_url('kegiatan'))->with('success', "Kegiatan Kode {$keg['kode_kegiatan']} beserta seluruh penugasannya berhasil dihapus.");
+    }
+
+    /**
+     * Proses upload/penggantian/penghapusan file SPT kegiatan (opsional) ke folder SPT Kegiatan di Google Drive.
+     *
+     * @return array{ok: bool, url: ?string, uploaded: bool, removed: bool, error: ?string}
+     */
+    private function processSptUpload(string $kode, string $nama, ?string $existingUrl = null, bool $removeExisting = false): array
+    {
+        $file = $this->request->getFile('file_spt');
+
+        if ($file && $file->getError() !== UPLOAD_ERR_NO_FILE) {
+            if (in_array($file->getError(), [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true)) {
+                return [
+                    'ok'       => false,
+                    'url'      => $existingUrl,
+                    'uploaded' => false,
+                    'removed'  => false,
+                    'error'    => 'Ukuran file SPT melebihi batas unggahan server.',
+                ];
+            }
+
+            $allowedExts = ['pdf', 'doc', 'docx', 'jpg', 'jpeg', 'png'];
+            if (! GDriveLibrary::validateFile($file, 15, $allowedExts)) {
+                return [
+                    'ok'       => false,
+                    'url'      => $existingUrl,
+                    'uploaded' => false,
+                    'removed'  => false,
+                    'error'    => 'File SPT tidak valid. Gunakan format PDF, DOC/DOCX, JPG, atau PNG (maksimal 15 MB).',
+                ];
+            }
+
+            try {
+                $gdrive   = $this->createGDrive();
+                $folderId = $gdrive->getOrCreateSptFolder('SPT Kegiatan');
+                $ext      = GDriveLibrary::safeExtension($file);
+                $fileName = GDriveLibrary::buildSptFileName($kode, $nama, $ext);
+                $newUrl   = $gdrive->upload($file->getTempName(), $fileName, (string) $file->getMimeType(), $folderId);
+
+                if (! $newUrl) {
+                    return [
+                        'ok'       => false,
+                        'url'      => $existingUrl,
+                        'uploaded' => false,
+                        'removed'  => false,
+                        'error'    => 'Gagal mengunggah file SPT ke Google Drive. Silakan periksa koneksi atau coba lagi.',
+                    ];
+                }
+
+                if (! empty($existingUrl)) {
+                    $gdrive->delete($existingUrl);
+                }
+
+                return [
+                    'ok'       => true,
+                    'url'      => $newUrl,
+                    'uploaded' => true,
+                    'removed'  => false,
+                    'error'    => null,
+                ];
+            } catch (\Throwable $e) {
+                log_message('error', 'Upload SPT GDrive gagal: ' . $e->getMessage());
+                return [
+                    'ok'       => false,
+                    'url'      => $existingUrl,
+                    'uploaded' => false,
+                    'removed'  => false,
+                    'error'    => 'Gagal menyiapkan folder atau mengunggah SPT ke Google Drive: ' . $e->getMessage(),
+                ];
+            }
+        }
+
+        if ($removeExisting && ! empty($existingUrl)) {
+            try {
+                $this->createGDrive()->delete($existingUrl);
+            } catch (\Throwable $e) {
+                log_message('error', 'Gagal menghapus SPT lama di GDrive: ' . $e->getMessage());
+            }
+
+            return [
+                'ok'       => true,
+                'url'      => null,
+                'uploaded' => false,
+                'removed'  => true,
+                'error'    => null,
+            ];
+        }
+
+        return [
+            'ok'       => true,
+            'url'      => $existingUrl,
+            'uploaded' => false,
+            'removed'  => false,
+            'error'    => null,
+        ];
     }
 
     // ─── CRUD PENUGASAN SDM ─────────────────────────────────────────────────────
@@ -636,10 +790,24 @@ class Penugasan extends BaseController
     // ─── DETAIL / AUDIT TRAIL PER PEGAWAI (JSON UNTUK MODAL REKAP & JADWAL) ─────
     public function detailPegawai($nip)
     {
-        $nip = urldecode((string) $nip);
+        $nip        = urldecode((string) $nip);
+        $role       = (string) (session()->get('role') ?? '');
+        $sessionNip = (string) (session()->get('nip') ?? '');
+
         $peg = $this->pegawaiModel->where('nip', $nip)->orWhere('nama', $nip)->first();
-        $rincian = $this->penugasanModel->getDetailByPegawai($nip);
-        $cutiPegawai = $this->riwayatModel->getDaftarCuti(null, $peg['nip'] ?? $nip);
+        if (! $peg) {
+            return $this->response->setStatusCode(404)->setJSON([
+                'status'  => 'error',
+                'message' => 'Data pegawai tidak ditemukan.',
+            ]);
+        }
+
+        $targetNip      = (string) $peg['nip'];
+        $canViewPrivate = in_array($role, ['super_admin', 'admin', 'kepala'], true)
+            || ($sessionNip !== '' && $sessionNip === $targetNip);
+
+        $rincian     = $this->penugasanModel->getDetailByPegawai($targetNip);
+        $cutiPegawai = $canViewPrivate ? $this->riwayatModel->getDaftarCuti(null, $targetNip) : [];
 
         // Ringkasan kode per kategori (contoh: Zona 2: K4(4h), K8(3h)...)
         $ringkasanKategori = [
@@ -672,7 +840,11 @@ class Penugasan extends BaseController
 
         return $this->response->setJSON([
             'status'    => 'ok',
-            'pegawai'   => $peg,
+            'pegawai'   => [
+                'nip'     => $peg['nip'],
+                'nama'    => $peg['nama'],
+                'jabatan' => $peg['jabatan'] ?? '-',
+            ],
             'rincian'   => $rincian,
             'cuti'      => $cutiPegawai,
             'ringkasan' => array_filter($ringkasanKategori),

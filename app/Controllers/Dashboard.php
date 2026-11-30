@@ -71,13 +71,9 @@ class Dashboard extends BaseController
             ]);
 
         } catch (\Throwable $e) {
-            echo "<div style='background:#1e2130; color:#f87171; padding:20px; font-family:monospace; margin:20px; border-radius:8px;'>";
-            echo "<h3>TERJADI ERROR DI ADMIN DASHBOARD:</h3>";
-            echo "<p><strong>Pesan:</strong> " . $e->getMessage() . "</p>";
-            echo "<p><strong>File:</strong> " . $e->getFile() . " (Baris " . $e->getLine() . ")</p>";
-            echo "<pre>" . $e->getTraceAsString() . "</pre>";
-            echo "</div>";
-            exit;
+            log_message('error', '[Dashboard::admin] ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine() . "\n" . $e->getTraceAsString());
+            $this->response->setStatusCode(500);
+            return view('errors/html/production');
         }
     }
 

@@ -89,7 +89,7 @@ $badgeModelPelatihan = static function (?string $model): string {
                         <td style="text-align:center;white-space:nowrap;">
                             <div style="display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:center;">
                                 <?php if (! empty($sertifUrl)): ?>
-                                    <a href="<?= esc($sertifUrl) ?>" target="_blank" class="btn-success-dark btn-sm-custom" title="Buka Sertifikat di Google Drive">
+                                    <a href="<?= esc($sertifUrl) ?>" target="_blank" rel="noopener noreferrer" class="btn-success-dark btn-sm-custom" title="Buka Sertifikat di Google Drive">
                                         <i class="fas fa-certificate"></i> Lihat
                                     </a>
                                 <?php elseif (! $canEdit): ?>
@@ -111,9 +111,12 @@ $badgeModelPelatihan = static function (?string $model): string {
                             <a href="<?= base_url('diklat/edit/' . urlencode($nip) . '/' . $idDiklat) ?>" class="btn-warning-dark btn-sm-custom">
                                 <i class="fas fa-edit"></i> Edit
                             </a>
-                            <a href="<?= base_url('diklat/hapus/' . urlencode($nip) . '/' . $idDiklat) ?>" class="btn-danger-dark btn-sm-custom confirm-delete">
-                                <i class="fas fa-trash"></i> Hapus
-                            </a>
+                            <form method="POST" action="<?= base_url('diklat/hapus/' . urlencode($nip) . '/' . $idDiklat) ?>" style="display:inline;margin:0;">
+                                <?= csrf_field() ?>
+                                <button type="submit" class="btn-danger-dark btn-sm-custom confirm-delete" style="cursor:pointer;">
+                                    <i class="fas fa-trash"></i> Hapus
+                                </button>
+                            </form>
                         </td>
                         <?php endif; ?>
                     </tr>

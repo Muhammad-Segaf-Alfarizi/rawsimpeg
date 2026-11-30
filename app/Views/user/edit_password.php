@@ -36,7 +36,7 @@ $pwdHash            = (string) ($user['password'] ?? '');
         <?php endif; ?>
 
         <?php if (!empty($errors)): ?>
-        <div class="alert-dark alert-danger-dark"><i class="fas fa-exclamation-circle"></i> <?= implode('<br>', $errors) ?></div>
+        <div class="alert-dark alert-danger-dark"><i class="fas fa-exclamation-circle"></i> <?= implode('<br>', array_map('esc', $errors)) ?></div>
         <?php endif; ?>
 
         <!-- Info Status Hash -->

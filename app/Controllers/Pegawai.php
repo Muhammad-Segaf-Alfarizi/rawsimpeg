@@ -167,24 +167,39 @@ class Pegawai extends BaseController
             return view('pegawai/form_tambah', ['errors' => $this->validator->getErrors()]);
         }
 
-        $skFields = ['sk_cpns', 'sk_pns', 'sk_tukin', 'sk_kgb', 'sk_jabatan_terakhir', 'sk_pak', 'skp_terakhir'];
-        $paths    = [];
+        $skFields   = ['sk_cpns', 'sk_pns', 'sk_tukin', 'sk_kgb', 'sk_jabatan_terakhir', 'sk_pak', 'skp_terakhir'];
+        $allowedExt = ['pdf', 'doc', 'docx', 'jpg', 'jpeg', 'png'];
+        $paths      = [];
+        $nipBaru    = trim((string) $this->request->getPost('nip'));
+        $safeNip    = preg_replace('/[^a-zA-Z0-9_-]/', '', $nipBaru);
+
+        // Validasi seluruh file SK terlebih dahulu sebelum memindahkan file
+        foreach ($skFields as $field) {
+            $file = $this->request->getFile($field);
+            if ($file && $file->getError() !== UPLOAD_ERR_NO_FILE) {
+                if (! \App\Libraries\GDriveLibrary::validateFile($file, 5, $allowedExt)) {
+                    return view('pegawai/form_tambah', [
+                        'errors' => [$field => "File {$field} tidak valid. Gunakan format PDF/DOC/DOCX/JPG/PNG asli dengan ukuran maksimal 5MB."],
+                    ]);
+                }
+            }
+        }
 
         foreach ($skFields as $field) {
             $file = $this->request->getFile($field);
             if ($file && $file->isValid() && ! $file->hasMoved()) {
                 $uploadPath = WRITEPATH . 'uploads/dokumen_pegawai/';
-                if (! is_dir($uploadPath)) mkdir($uploadPath, 0777, true);
+                if (! is_dir($uploadPath)) mkdir($uploadPath, 0755, true);
 
-                $newName = $this->request->getPost('nip') . '_' . $field . '.' . $file->getClientExtension();
-                $file->move($uploadPath, $newName);
+                $ext     = \App\Libraries\GDriveLibrary::safeExtension($file);
+                $newName = $safeNip . '_' . $field . '.' . $ext;
+                $file->move($uploadPath, $newName, true);
                 $paths[$field] = 'uploads/dokumen_pegawai/' . $newName;
             } else {
                 $paths[$field] = null;
             }
         }
 
-        $nipBaru  = trim((string) $this->request->getPost('nip'));
         $namaBaru = trim((string) $this->request->getPost('nama'));
 
         $this->pegawaiModel->save([
@@ -248,16 +263,29 @@ class Pegawai extends BaseController
             'lulusan_pendidikan'  => $this->request->getPost('lulusan_pendidikan'),
         ];
 
-        // Proses upload file SK
-        $skFields = ['sk_cpns', 'sk_pns', 'sk_tukin', 'sk_kgb', 'sk_jabatan_terakhir', 'sk_pak', 'skp_terakhir'];
+        // Validasi & proses upload file SK secara server-side (ekstensi + MIME finfo + maks 5MB)
+        $skFields   = ['sk_cpns', 'sk_pns', 'sk_tukin', 'sk_kgb', 'sk_jabatan_terakhir', 'sk_pak', 'skp_terakhir'];
+        $allowedExt = ['pdf', 'doc', 'docx', 'jpg', 'jpeg', 'png'];
+        $safeNip    = preg_replace('/[^a-zA-Z0-9_-]/', '', $nip);
+
+        foreach ($skFields as $field) {
+            $file = $this->request->getFile($field);
+            if ($file && $file->getError() !== UPLOAD_ERR_NO_FILE) {
+                if (! \App\Libraries\GDriveLibrary::validateFile($file, 5, $allowedExt)) {
+                    return redirect()->back()->with('error', "File {$field} tidak valid. Gunakan format PDF/DOC/DOCX/JPG/PNG asli dengan ukuran maksimal 5MB.");
+                }
+            }
+        }
+
         foreach ($skFields as $field) {
             $file = $this->request->getFile($field);
             if ($file && $file->isValid() && ! $file->hasMoved()) {
                 $uploadPath = WRITEPATH . 'uploads/dokumen_pegawai/';
-                if (! is_dir($uploadPath)) mkdir($uploadPath, 0777, true);
+                if (! is_dir($uploadPath)) mkdir($uploadPath, 0755, true);
 
-                $newName = $nip . '_' . $field . '.' . $file->getClientExtension();
-                $file->move($uploadPath, $newName);
+                $ext     = \App\Libraries\GDriveLibrary::safeExtension($file);
+                $newName = $safeNip . '_' . $field . '.' . $ext;
+                $file->move($uploadPath, $newName, true);
                 $updateData[$field] = 'uploads/dokumen_pegawai/' . $newName;
             }
         }
@@ -305,17 +333,13 @@ class Pegawai extends BaseController
                 ->with('error', 'Tidak ada file yang dipilih atau file tidak valid.');
         }
 
-        // Validasi ekstensi & ukuran (max 5MB)
+        // Validasi ekstensi, MIME server-side (finfo), & ukuran (max 5MB)
         $allowedExt = ['pdf', 'doc', 'docx', 'jpg', 'jpeg', 'png'];
-        $ext = strtolower($file->getClientExtension());
-        if (! in_array($ext, $allowedExt)) {
+        if (! \App\Libraries\GDriveLibrary::validateFile($file, 5, $allowedExt)) {
             return redirect()->to('/pegawai/profil/' . urlencode($nip))
-                ->with('error', 'Format file tidak diizinkan. Gunakan PDF, DOC, JPG, atau PNG.');
+                ->with('error', 'File tidak valid atau melebihi 5MB. Gunakan format PDF, DOC, DOCX, JPG, atau PNG asli.');
         }
-        if ($file->getSize() > 5 * 1024 * 1024) {
-            return redirect()->to('/pegawai/profil/' . urlencode($nip))
-                ->with('error', 'Ukuran file melebihi batas 5MB.');
-        }
+        $ext = \App\Libraries\GDriveLibrary::safeExtension($file);
 
         // Ambil data pegawai untuk cek URL lama & nama folder pegawai
         $pegawai     = $this->pegawaiModel->findByNip($nip);

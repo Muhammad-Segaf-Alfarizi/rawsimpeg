@@ -64,7 +64,9 @@
                         default=> '<span class="badge-custom badge-secondary">&mdash;</span>',
                     };
                     $detail = $st ? esc($st['keterangan'] ?? '-') : '-';
-                    if ($st && !empty($st['file'])) $detail .= ' &nbsp;<a href="'.esc($st['file']).'" target="_blank" style="font-size:11px;">[SPT]</a>';
+                    if ($st && !empty($st['file']) && preg_match('#^https?://#i', (string) $st['file'])) {
+                        $detail .= ' &nbsp;<a href="' . esc($st['file']) . '" target="_blank" rel="noopener noreferrer" style="font-size:11px;">[SPT]</a>';
+                    }
 
                     $abkBadge = ($peg['jml_abk'] > 0)
                         ? '<span class="badge-custom badge-success"><i class="fas fa-check-circle"></i> Sudah</span>'

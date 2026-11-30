@@ -93,10 +93,11 @@
     <div class="login-card">
         <p class="section-label">Masuk ke Akun Anda</p>
 
-        <?php if (!empty($error)): ?>
+        <?php $loginErr = !empty($error) ? $error : session()->getFlashdata('error'); ?>
+        <?php if (!empty($loginErr)): ?>
         <div class="alert-error">
             <i class="fas fa-exclamation-circle"></i>
-            <?= esc($error) ?>
+            <?= esc($loginErr) ?>
         </div>
         <?php endif; ?>
 

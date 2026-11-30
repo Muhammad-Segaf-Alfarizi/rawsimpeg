@@ -10,7 +10,7 @@ use CodeIgniter\Router\RouteCollection;
 $routes->get('/',          'Auth::index');
 $routes->get('/login',     'Auth::index');
 $routes->post('/login',    'Auth::login');
-$routes->get('/logout',    'Auth::logout');
+$routes->post('/logout',   'Auth::logout');
 
 // ─── DASHBOARD ────────────────────────────────────────────────────────────────
 $routes->get('/dashboard/super-admin',  'Dashboard::superAdmin',  ['filter' => 'role:super_admin']);
@@ -24,7 +24,7 @@ $routes->get('/pegawai/tambah',                   'Pegawai::tambah',      ['filt
 $routes->post('/pegawai/tambah',                  'Pegawai::simpan',      ['filter' => 'role:super_admin']);
 $routes->get('/pegawai/edit/(:segment)',           'Pegawai::edit/$1',     ['filter' => 'role:super_admin,admin']);
 $routes->post('/pegawai/edit/(:segment)',          'Pegawai::update/$1',   ['filter' => 'role:super_admin,admin']);
-$routes->get('/pegawai/hapus/(:segment)',          'Pegawai::hapus/$1',    ['filter' => 'role:super_admin,admin']);
+$routes->post('/pegawai/hapus/(:segment)',         'Pegawai::hapus/$1',    ['filter' => 'role:super_admin,admin']);
 $routes->post('/pegawai/upload-sk/(:segment)',     'Pegawai::uploadSk/$1', ['filter' => 'role:super_admin,admin,kepala,pegawai']);
 
 // ─── USER ─────────────────────────────────────────────────────────────────────
@@ -42,7 +42,7 @@ $routes->post('/diklat/simpan/(:segment)',                 'Diklat::simpan/$1', 
 $routes->get('/diklat/edit/(:segment)/(:num)',             'Diklat::edit/$1/$2',          ['filter' => 'role:super_admin,admin,kepala,pegawai']);
 $routes->post('/diklat/update/(:segment)/(:num)',          'Diklat::update/$1/$2',        ['filter' => 'role:super_admin,admin,kepala,pegawai']);
 $routes->post('/diklat/upload-sertifikat/(:segment)/(:num)', 'Diklat::uploadSertifikat/$1/$2', ['filter' => 'role:super_admin,admin,kepala,pegawai']);
-$routes->get('/diklat/hapus/(:segment)/(:num)',            'Diklat::hapus/$1/$2',         ['filter' => 'role:super_admin,admin,kepala,pegawai']);
+$routes->post('/diklat/hapus/(:segment)/(:num)',           'Diklat::hapus/$1/$2',         ['filter' => 'role:super_admin,admin,kepala,pegawai']);
 
 // ─── PENGHARGAAN ──────────────────────────────────────────────────────────────
 $routes->get('/penghargaan/(:segment)',               'Penghargaan::index/$1',     ['filter' => 'auth']);
@@ -50,19 +50,19 @@ $routes->get('/penghargaan/tambah/(:segment)',         'Penghargaan::tambah/$1',
 $routes->post('/penghargaan/simpan/(:segment)',        'Penghargaan::simpan/$1',    ['filter' => 'role:super_admin,admin,kepala,pegawai']);
 $routes->get('/penghargaan/edit/(:segment)/(:num)',    'Penghargaan::edit/$1/$2',   ['filter' => 'role:super_admin,admin,kepala,pegawai']);
 $routes->post('/penghargaan/update/(:segment)/(:num)', 'Penghargaan::update/$1/$2', ['filter' => 'role:super_admin,admin,kepala,pegawai']);
-$routes->get('/penghargaan/hapus/(:segment)/(:num)',   'Penghargaan::hapus/$1/$2',  ['filter' => 'role:super_admin,admin,kepala,pegawai']);
+$routes->post('/penghargaan/hapus/(:segment)/(:num)',  'Penghargaan::hapus/$1/$2',  ['filter' => 'role:super_admin,admin,kepala,pegawai']);
 
 // ─── ABK ──────────────────────────────────────────────────────────────────────
 $routes->get('/abk/(:segment)',         'Abk::index/$1',    ['filter' => 'auth']);
 $routes->post('/abk/simpan/(:segment)', 'Abk::simpan/$1',   ['filter' => 'role:super_admin,admin,kepala,pegawai']);
 $routes->post('/abk/update/(:segment)', 'Abk::update/$1',   ['filter' => 'role:super_admin,admin,kepala,pegawai']);
-$routes->get('/abk/hapus/(:segment)/(:num)', 'Abk::hapus/$1/$2', ['filter' => 'role:super_admin,admin,kepala,pegawai']);
+$routes->post('/abk/hapus/(:segment)/(:num)', 'Abk::hapus/$1/$2', ['filter' => 'role:super_admin,admin,kepala,pegawai']);
 
 // ─── TNA ──────────────────────────────────────────────────────────────────────
 $routes->get('/tna/(:segment)',                      'Tna::index/$1',          ['filter' => 'auth']);
 $routes->post('/tna/simpan/(:segment)',               'Tna::simpan/$1',         ['filter' => 'role:super_admin,admin,kepala,pegawai']);
 $routes->post('/tna/update/(:segment)',               'Tna::update/$1',         ['filter' => 'role:super_admin,admin,kepala,pegawai']);
-$routes->get('/tna/hapus/(:segment)/(:num)',          'Tna::hapus/$1/$2',       ['filter' => 'role:super_admin,admin,kepala,pegawai']);
+$routes->post('/tna/hapus/(:segment)/(:num)',         'Tna::hapus/$1/$2',       ['filter' => 'role:super_admin,admin,kepala,pegawai']);
 $routes->post('/tna/persetujuan/(:segment)/(:num)',   'Tna::persetujuan/$1/$2', ['filter' => 'role:super_admin,admin']);
 
 // ─── MANAJEMEN KEGIATAN, JADWAL & REKAP PENUGASAN SDM BGTK 2026 ──────────────
@@ -70,16 +70,15 @@ $routes->get('/kegiatan',                         'Penugasan::index',           
 $routes->get('/kegiatan/rincian/(:num)',          'Penugasan::rincianKegiatan/$1',['filter' => 'role:super_admin,admin']);
 $routes->post('/kegiatan/simpan',                 'Penugasan::simpan',            ['filter' => 'role:super_admin,admin']);
 $routes->post('/kegiatan/update',                 'Penugasan::update',            ['filter' => 'role:super_admin,admin']);
-$routes->get('/kegiatan/hapus/(:num)',            'Penugasan::hapus/$1',          ['filter' => 'role:super_admin,admin']);
+$routes->post('/kegiatan/hapus/(:num)',           'Penugasan::hapus/$1',          ['filter' => 'role:super_admin,admin']);
 
 $routes->post('/kegiatan/penugasan/simpan',       'Penugasan::simpanPenugasan',   ['filter' => 'role:super_admin,admin']);
 $routes->post('/kegiatan/penugasan/update',       'Penugasan::updatePenugasan',   ['filter' => 'role:super_admin,admin']);
-$routes->get('/kegiatan/penugasan/hapus/(:num)',  'Penugasan::hapusPenugasan/$1', ['filter' => 'role:super_admin,admin']);
 $routes->post('/kegiatan/penugasan/hapus/(:num)', 'Penugasan::hapusPenugasan/$1', ['filter' => 'role:super_admin,admin']);
 $routes->post('/kegiatan/penugasan/bulk',         'Penugasan::plotBulk',          ['filter' => 'role:super_admin,admin']);
 
 $routes->get('/jadwal-penugasan',                    'Penugasan::jadwal',            ['filter' => 'role:super_admin,admin']);
-$routes->get('/jadwal-penugasan/cuti/list',          'Penugasan::listCuti',          ['filter' => 'auth']);
+$routes->get('/jadwal-penugasan/cuti/list',          'Penugasan::listCuti',          ['filter' => 'role:super_admin,admin,kepala']);
 $routes->post('/jadwal-penugasan/cuti/simpan',       'Penugasan::simpanCuti',        ['filter' => 'role:super_admin,admin']);
 $routes->post('/jadwal-penugasan/cuti/hapus/(:num)', 'Penugasan::hapusCuti/$1',      ['filter' => 'role:super_admin,admin']);
 $routes->get('/rekap-penugasan',                     'Penugasan::rekap',             ['filter' => 'role:super_admin,admin']);

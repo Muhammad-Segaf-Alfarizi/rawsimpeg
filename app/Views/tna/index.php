@@ -15,12 +15,12 @@ $canEdit = $can_edit ?? ($role !== 'kepala' || ($nip ?? '') === session()->get('
 
 <?php if (session()->getFlashdata('success')): ?>
 <div class="alert-dark alert-success-dark" style="margin-bottom:16px;">
-    <i class="fas fa-check-circle"></i> <?= session()->getFlashdata('success') ?>
+    <i class="fas fa-check-circle"></i> <?= esc(session()->getFlashdata('success')) ?>
 </div>
 <?php endif; ?>
 <?php if (session()->getFlashdata('error')): ?>
 <div class="alert-dark alert-danger-dark" style="margin-bottom:16px;">
-    <i class="fas fa-exclamation-circle"></i> <?= session()->getFlashdata('error') ?>
+    <i class="fas fa-exclamation-circle"></i> <?= esc(session()->getFlashdata('error')) ?>
 </div>
 <?php endif; ?>
 
@@ -109,10 +109,12 @@ $canEdit = $can_edit ?? ($role !== 'kepala' || ($nip ?? '') === session()->get('
                             <button class="btn btn-warning btn-sm text-dark" onclick="editTna(<?= $tData ?>)" title="Edit">
                                 <i class="fas fa-edit"></i>
                             </button>
-                            <a href="<?= base_url('tna/hapus/' . urlencode($nip) . '/' . $t['id_tna']) ?>"
-                               class="btn btn-danger btn-sm confirm-delete" title="Hapus">
-                                <i class="fas fa-trash"></i>
-                            </a>
+                            <form action="<?= base_url('tna/hapus/' . urlencode($nip) . '/' . (int) $t['id_tna']) ?>" method="POST" class="d-inline">
+                                <?= csrf_field() ?>
+                                <button type="submit" class="btn btn-danger btn-sm confirm-delete-tna" title="Hapus">
+                                    <i class="fas fa-trash"></i>
+                                </button>
+                            </form>
                             <?php endif; ?>
                         </td>
                     </tr>
@@ -451,8 +453,9 @@ function detailTna(d) {
 
     // File
     var f = d.dokumen_pendukung;
-    document.getElementById('det_file').innerHTML = (f && f !== '')
-        ? '<a href="' + f + '" target="_blank" class="btn btn-info btn-sm"><i class="fas fa-external-link-alt"></i> Buka File</a>'
+    var escAttr = function(s) { return String(s || '').replace(/[&<>"']/g, function(c) { return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); };
+    document.getElementById('det_file').innerHTML = (f && /^https?:\/\//i.test(f))
+        ? '<a href="' + escAttr(f) + '" target="_blank" rel="noopener noreferrer" class="btn btn-info btn-sm"><i class="fas fa-external-link-alt"></i> Buka File</a>'
         : '<span style="color:var(--text-muted);">Tidak ada</span>';
 
     $('#modalDetailTna').modal('show');
@@ -460,7 +463,7 @@ function detailTna(d) {
 
 <?php if ($canEdit): ?>
 // Konfirmasi hapus
-document.querySelectorAll('.confirm-delete').forEach(function(el) {
+document.querySelectorAll('.confirm-delete-tna').forEach(function(el) {
     el.addEventListener('click', function(e) {
         if (!confirm('Yakin ingin menghapus data TNA ini beserta dokumennya?')) {
             e.preventDefault();

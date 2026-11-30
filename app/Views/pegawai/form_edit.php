@@ -7,7 +7,7 @@
     </div>
     <div class="card-body-dark">
         <?php if (!empty($errors)): ?>
-        <div class="alert-dark alert-danger-dark"><i class="fas fa-exclamation-circle"></i> <?= implode('<br>', $errors) ?></div>
+        <div class="alert-dark alert-danger-dark"><i class="fas fa-exclamation-circle"></i> <?= implode('<br>', array_map('esc', $errors)) ?></div>
         <?php endif; ?>
 
         <form method="POST" action="<?= base_url('pegawai/edit/' . urlencode($nip)) ?>" enctype="multipart/form-data">
@@ -84,8 +84,10 @@
                 ?>
                 <div class="form-group">
                     <label class="form-label-dark"><?= $flabel ?></label>
-                    <?php if ($existing): ?>
-                    <p style="font-size:11px;margin-bottom:4px;"><a href="<?= esc($existing) ?>" target="_blank" style="color:var(--accent-light);">File saat ini</a></p>
+                    <?php if ($existing && preg_match('#^https?://#i', (string) $existing)): ?>
+                    <p style="font-size:11px;margin-bottom:4px;"><a href="<?= esc($existing) ?>" target="_blank" rel="noopener noreferrer" style="color:var(--accent-light);">File saat ini</a></p>
+                    <?php elseif ($existing): ?>
+                    <p style="font-size:11px;margin-bottom:4px;color:var(--text-muted);"><i class="fas fa-file-alt"></i> Tersimpan: <?= esc(basename((string) $existing)) ?></p>
                     <?php endif; ?>
                     <input type="file" name="<?= $fname ?>" class="form-control-dark" accept=".pdf,.doc,.docx,.jpg,.png" style="padding:8px;">
                 </div>

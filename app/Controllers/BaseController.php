@@ -161,7 +161,9 @@ abstract class BaseController extends Controller
         try {
             $gdrive         = $this->createGDrive();
             $targetFolderId = $gdrive->getOrCreateEmployeeYearFolder($namaPegawai, null, $tahun);
-            $fileName       = $nip . '_' . $fileTag . '_' . time() . '.' . $file->getClientExtension();
+            $safeNip        = preg_replace('/[^a-zA-Z0-9_-]/', '', $nip);
+            $safeExt        = GDriveLibrary::safeExtension($file);
+            $fileName       = $safeNip . '_' . $fileTag . '_' . time() . '.' . $safeExt;
 
             $url = $gdrive->upload(
                 $file->getTempName(),

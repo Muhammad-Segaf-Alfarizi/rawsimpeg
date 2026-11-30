@@ -1,0 +1,20 @@
+# Disable directory browsing
+Options -Indexes
+ServerSignature Off
+
+# Block direct HTTP access to dotfiles (.env, .git, .gitignore) & root build/CLI files
+<FilesMatch "(^\.|^composer\.(json|lock)$|^spark$|^phpunit\.xml.*$|^preload\.php$|^env$)">
+    <IfModule authz_core_module>
+        Require all denied
+    </IfModule>
+    <IfModule !authz_core_module>
+        Deny from all
+    </IfModule>
+</FilesMatch>
+
+# Block direct HTTP access to internal CodeIgniter directories when DocumentRoot is parent folder
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteRule ^(?:app|system|writable|tests|vendor|builds)(?:/|$) - [F,L,NC]
+    RewriteRule (?:^|/)\. - [F,L]
+</IfModule>

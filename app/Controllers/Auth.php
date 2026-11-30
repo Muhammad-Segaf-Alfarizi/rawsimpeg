@@ -21,50 +21,92 @@ class Auth extends BaseController
 
     public function login()
     {
-        $nip      = trim($this->request->getPost('nip') ?? '');
-        $password = $this->request->getPost('password') ?? '';
+        $nip      = trim((string) ($this->request->getPost('nip') ?? ''));
+        $password = (string) ($this->request->getPost('password') ?? '');
         $error    = '';
 
-        if (empty($nip) || empty($password)) {
+        if ($nip === '' || $password === '') {
             $error = 'NIP dan password wajib diisi.';
-        } else {
-            $userModel = new UserModel();
-            $user      = $userModel->findByNip($nip);
-
-            if ($user) {
-                if ($userModel->verifyPassword($password, $user['password'])) {
-                    // Auto-upgrade (hash/rehash) jika password di DB masih plain-text atau algoritma lama
-                    if ($userModel->needsRehash($user['password'])) {
-                        $userModel->updateByNip($user['nip'], [
-                            'password' => $userModel->hashPassword($password),
-                        ]);
-                    }
-
-                    $mustChangePassword = ($password === trim((string) $user['nip']))
-                        || $userModel->isDefaultPassword($user);
-
-                    // Regenerate session ID untuk keamanan
-                    session()->regenerate();
-                    session()->set([
-                        'nip'                  => $user['nip'],
-                        'role'                 => $user['role'],
-                        'nama'                 => $user['nama'],
-                        'must_change_password' => $mustChangePassword,
-                    ]);
-
-                    if ($mustChangePassword) {
-                        return redirect()->to('/user/edit-password/' . urlencode((string) $user['nip']))
-                            ->with('warning_password_default', 'Anda login menggunakan password default (NIP). Silakan masukkan password baru terlebih dahulu.');
-                    }
-
-                    return $this->redirectByRole($user['role']);
-                } else {
-                    $error = 'Password salah. Silakan coba lagi.';
-                }
-            } else {
-                $error = 'NIP tidak ditemukan dalam sistem.';
-            }
+            return view('auth/login', ['error' => $error, 'old_nip' => $nip]);
         }
+
+        // Rate limiting percobaan login gagal berbasis IP & NIP (anti brute-force)
+        $ipAddress = (string) $this->request->getIPAddress();
+        $ipKey     = 'login_fail_ip_' . md5($ipAddress);
+        $nipKey    = 'login_fail_nip_' . md5(strtolower($nip));
+        $failIp    = 0;
+        $failNip   = 0;
+        $cache     = null;
+
+        try {
+            $cache   = \Config\Services::cache();
+            $failIp  = (int) ($cache->get($ipKey) ?? 0);
+            $failNip = (int) ($cache->get($nipKey) ?? 0);
+        } catch (\Throwable $e) {
+            $cache = null;
+        }
+
+        if ($failIp >= 5 || $failNip >= 5) {
+            $this->response->setStatusCode(429);
+            return view('auth/login', [
+                'error'   => 'Terlalu banyak percobaan login gagal. Silakan tunggu beberapa menit sebelum mencoba kembali.',
+                'old_nip' => $nip,
+            ]);
+        }
+
+        $userModel = new UserModel();
+        $user      = $userModel->findByNip($nip);
+
+        // Dummy hash untuk menjaga waktu eksekusi konstan bila NIP tidak ditemukan (anti timing enumeration)
+        $dummyHash = '$2y$10$usesomesillystringfore7hnbRJHxXVLeakoG8K30oukPsA.ztMG';
+        $isValid   = false;
+
+        if ($user) {
+            $isValid = $userModel->verifyPassword($password, (string) $user['password']);
+        } else {
+            password_verify($password, $dummyHash);
+        }
+
+        if ($user && $isValid) {
+            if ($cache) {
+                $cache->delete($ipKey);
+                $cache->delete($nipKey);
+            }
+
+            // Auto-upgrade (hash/rehash) jika password di DB masih plain-text atau algoritma lama
+            if ($userModel->needsRehash($user['password'])) {
+                $userModel->updateByNip($user['nip'], [
+                    'password' => $userModel->hashPassword($password),
+                ]);
+            }
+
+            $mustChangePassword = ($password === trim((string) $user['nip']))
+                || $userModel->isDefaultPassword($user);
+
+            // Regenerate session ID untuk keamanan (anti session fixation)
+            session()->regenerate();
+            session()->set([
+                'nip'                  => $user['nip'],
+                'role'                 => $user['role'],
+                'nama'                 => $user['nama'],
+                'must_change_password' => $mustChangePassword,
+            ]);
+
+            if ($mustChangePassword) {
+                return redirect()->to('/user/edit-password/' . urlencode((string) $user['nip']))
+                    ->with('warning_password_default', 'Anda login menggunakan password default (NIP). Silakan masukkan password baru terlebih dahulu.');
+            }
+
+            return $this->redirectByRole($user['role']);
+        }
+
+        if ($cache) {
+            $cache->save($ipKey, $failIp + 1, 60);
+            $cache->save($nipKey, $failNip + 1, 300);
+        }
+
+        // Pesan gagal disamakan agar tidak membocorkan keberadaan NIP (anti user enumeration)
+        $error = 'NIP atau password salah. Silakan coba lagi.';
 
         return view('auth/login', ['error' => $error, 'old_nip' => $nip]);
     }
