@@ -30,23 +30,34 @@ class AbkModel extends Model
         self::$schemaChecked = true;
 
         try {
-            $db      = \Config\Database::connect();
-            $fields  = array_map('strtolower', $db->getFieldNames($this->table));
+            $db        = \Config\Database::connect();
+            $fieldData = $db->getFieldData($this->table);
+            $colMap    = [];
+            foreach ($fieldData as $fd) {
+                $colMap[strtolower((string) $fd->name)] = $fd;
+            }
             $altered = false;
 
-            if (! in_array('kode_butir', $fields, true)) {
+            if (! isset($colMap['kode_butir'])) {
                 $db->query("ALTER TABLE `{$this->table}` ADD COLUMN `kode_butir` VARCHAR(50) NULL DEFAULT NULL AFTER `nip`");
                 $altered = true;
             }
-            if (! in_array('kategori_tugas', $fields, true)) {
+            if (! isset($colMap['kategori_tugas'])) {
                 $db->query("ALTER TABLE `{$this->table}` ADD COLUMN `kategori_tugas` VARCHAR(255) NULL DEFAULT NULL");
                 $altered = true;
+            } elseif ((int) ($colMap['kategori_tugas']->max_length ?? 0) > 0 && (int) $colMap['kategori_tugas']->max_length < 255) {
+                $db->query("ALTER TABLE `{$this->table}` MODIFY COLUMN `kategori_tugas` VARCHAR(255) NULL DEFAULT NULL");
+                $altered = true;
             }
-            if (! in_array('norma_jam', $fields, true)) {
+            if (isset($colMap['nama_kegiatan']) && stripos((string) ($colMap['nama_kegiatan']->type ?? ''), 'text') === false) {
+                $db->query("ALTER TABLE `{$this->table}` MODIFY COLUMN `nama_kegiatan` TEXT NULL DEFAULT NULL");
+                $altered = true;
+            }
+            if (! isset($colMap['norma_jam'])) {
                 $db->query("ALTER TABLE `{$this->table}` ADD COLUMN `norma_jam` DECIMAL(10,4) NULL DEFAULT NULL");
                 $altered = true;
             }
-            if (! in_array('keterangan', $fields, true)) {
+            if (! isset($colMap['keterangan'])) {
                 $db->query("ALTER TABLE `{$this->table}` ADD COLUMN `keterangan` TEXT NULL DEFAULT NULL");
                 $altered = true;
             }

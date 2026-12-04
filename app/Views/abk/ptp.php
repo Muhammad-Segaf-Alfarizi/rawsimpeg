@@ -36,8 +36,8 @@ if ($indeksBeban <= 0) {
     $warnaBeban    = 'danger';
 }
 
-// Otomatis buka mode pengisian jika data belum pernah disimpan dan user punya akses edit
-$defaultEditMode = $canEdit && ! $hasSavedData;
+// Otomatis buka mode pengisian jika belum ada butir tugas yang terisi (volume & norma > 0) dan user punya akses edit
+$defaultEditMode = $canEdit && ($jmlAktif === 0);
 
 $fmtAngka = static function (float $val, int $maxDec = 2): string {
     if ($val <= 0) {
@@ -467,11 +467,9 @@ $fmtAngka = static function (float $val, int $maxDec = 2): string {
                 <span style="color:var(--text-muted);margin-left:6px;">(Standar BKN: 1.250 Jam/Tahun)</span>
             </div>
             <div style="display:flex;gap:8px;">
-                <?php if ($hasSavedData): ?>
                 <button type="button" class="btn-warning-dark" onclick="toggleAbkEditMode()">
                     <i class="fas fa-times"></i> Selesai Mengedit
                 </button>
-                <?php endif; ?>
                 <button type="submit" class="btn-primary-dark">
                     <i class="fas fa-save"></i> Simpan Tabel ABK
                 </button>
