@@ -1,0 +1,992 @@
+<?= $this->extend('layouts/main') ?>
+<?= $this->section('content') ?>
+
+<?php
+$canEdit       = (bool) ($can_edit ?? false);
+$standarJamThn = 1250.0; // Standar Jam Kerja Efektif Tahunan ASN (BKN / PermenPANRB 1/2020)
+
+$totalJam   = 0.0;
+$jmlAktif   = 0;
+$jmlSeluruh = count($rows);
+
+foreach ($rows as $r) {
+    $v = (float) ($r['volume'] ?? 0);
+    $n = (float) ($r['norma_jam'] ?? 0);
+    $t = $v * $n;
+    $totalJam += $t;
+    if ($v > 0 && $n > 0) {
+        $jmlAktif++;
+    }
+}
+
+$indeksBeban = $totalJam / $standarJamThn;
+$persenEfek  = round(($totalJam / $standarJamThn) * 100, 1);
+
+if ($indeksBeban <= 0) {
+    $kategoriBeban = 'Belum Diisi';
+    $warnaBeban    = 'warning';
+} elseif ($indeksBeban < 1.0) {
+    $kategoriBeban = 'Kurang (< 1,00)';
+    $warnaBeban    = 'warning';
+} elseif ($indeksBeban <= 1.25) {
+    $kategoriBeban = 'Ideal / Sesuai Standar (1,00 – 1,25)';
+    $warnaBeban    = 'success';
+} else {
+    $kategoriBeban = 'Berlebih (> 1,25)';
+    $warnaBeban    = 'danger';
+}
+
+// Otomatis buka mode pengisian jika data belum pernah disimpan dan user punya akses edit
+$defaultEditMode = $canEdit && ! $hasSavedData;
+
+$fmtAngka = static function (float $val, int $maxDec = 2): string {
+    if ($val <= 0) {
+        return '0';
+    }
+    $formatted = number_format($val, $maxDec, ',', '.');
+    return rtrim(rtrim($formatted, '0'), ',');
+};
+?>
+
+<style>
+    .abk-badges { display:flex; flex-wrap:wrap; gap:7px; margin-top:8px; }
+    .abk-table th, .abk-table td { vertical-align:top !important; }
+    .abk-cat-row td {
+        background: rgba(99,102,241,0.10) !important;
+        color: var(--accent-light) !important;
+        font-weight: 700;
+        font-size: 12.5px;
+        letter-spacing: 0.4px;
+        padding: 10px 16px !important;
+        border-top: 1px solid var(--border-accent);
+        border-bottom: 1px solid var(--border-accent);
+    }
+    [data-theme="light"] .abk-cat-row td {
+        background: rgba(79,70,229,0.08) !important;
+        color: var(--accent-dark) !important;
+    }
+    .abk-uraian-title { font-weight:600; color:var(--text-primary); line-height:1.45; font-size:13.5px; }
+    .abk-hint { font-size:11.5px; color:var(--text-muted); margin-top:4px; line-height:1.4; }
+    .abk-ket-view { font-size:12px; color:var(--accent-light); margin-top:5px; padding:4px 8px; background:rgba(99,102,241,0.08); border-left:2px solid var(--accent); border-radius:4px; display:inline-block; }
+    .abk-input-num {
+        width: 100%;
+        text-align: center;
+        font-weight: 600;
+        padding: 7px 8px !important;
+        font-size: 13px !important;
+    }
+    .abk-preset-sel {
+        width: 100%;
+        margin-top: 5px;
+        font-size: 11px !important;
+        padding: 4px 6px !important;
+        color: var(--text-secondary) !important;
+    }
+    .abk-total-cell {
+        font-weight: 700;
+        font-size: 13.5px;
+        color: var(--accent-light);
+        text-align: center;
+        white-space: nowrap;
+    }
+    .abk-zero-row .abk-total-cell { color: var(--text-muted); font-weight: 500; }
+    .abk-mode-view .only-edit { display: none !important; }
+    .abk-mode-edit .only-view { display: none !important; }
+    .abk-filter-btn {
+        padding: 6px 12px;
+        font-size: 12px;
+        font-weight: 600;
+        border-radius: var(--radius-sm);
+        border: 1px solid var(--border);
+        background: var(--bg-secondary);
+        color: var(--text-secondary);
+        cursor: pointer;
+        transition: var(--transition);
+    }
+    .abk-filter-btn.active {
+        background: var(--accent);
+        color: #fff;
+        border-color: var(--accent);
+    }
+    .abk-sticky-save {
+        position: sticky;
+        bottom: 0;
+        z-index: 20;
+        background: var(--bg-secondary);
+        border-top: 2px solid var(--accent);
+        padding: 14px 20px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 12px;
+    }
+    @media print {
+        #sidebar, #topbar, .no-print, .only-edit { display: none !important; }
+        #content-wrapper { margin-left: 0 !important; }
+        body, .card-dark, .table-dark-custom th, .table-dark-custom td {
+            background: #fff !important;
+            color: #000 !important;
+            box-shadow: none !important;
+            border-color: #cbd5e1 !important;
+        }
+    }
+</style>
+
+<!-- HEADER IDENTITAS & PEMETAAN TIM SK -->
+<div class="card-dark" style="margin-bottom:20px;">
+    <div class="card-body-dark">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:16px;">
+            <div style="flex:1;min-width:260px;">
+                <h4 style="margin:0 0 4px;font-weight:700;color:var(--text-primary);">
+                    <?= esc($pegawai['nama'] ?? $ptpProfile['nama'] ?? $nip) ?>
+                </h4>
+                <div style="font-size:12.5px;color:var(--text-muted);font-family:monospace;">
+                    NIP: <?= esc($nip) ?> &bull; <?= esc($pegawai['golongan'] ?? '-') ?>
+                </div>
+
+                <div class="abk-badges">
+                    <span class="badge-custom badge-primary">
+                        <i class="fas fa-user-graduate"></i> <?= esc($ptpProfile['jenjang']) ?> (Grade <?= (int) $ptpProfile['grade'] ?>)
+                    </span>
+                    <?php if (($ptpProfile['peran_fungsional'] ?? '') === 'Koordinator'): ?>
+                        <span class="badge-custom badge-warning">
+                            <i class="fas fa-star"></i> Koordinator Fungsional Pendidikan
+                        </span>
+                    <?php endif; ?>
+                    <span class="badge-custom badge-info">
+                        <i class="fas fa-users"></i> <?= esc($ptpProfile['tim_kerja']) ?> (<?= esc($ptpProfile['peran_tim_kerja']) ?>)
+                    </span>
+                    <?php if (! empty($ptpProfile['pipk'])): ?>
+                        <span class="badge-custom badge-secondary"><i class="fas fa-check-double"></i> PIPK: <?= esc($ptpProfile['pipk']) ?></span>
+                    <?php endif; ?>
+                    <?php if (! empty($ptpProfile['sakip'])): ?>
+                        <span class="badge-custom badge-secondary"><i class="fas fa-chart-pie"></i> SAKIP: <?= esc($ptpProfile['sakip']) ?></span>
+                    <?php endif; ?>
+                    <?php if (! empty($ptpProfile['zi_wbk'])): ?>
+                        <span class="badge-custom badge-secondary"><i class="fas fa-shield-alt"></i> ZI WBK: <?= esc($ptpProfile['zi_wbk']) ?></span>
+                    <?php endif; ?>
+                    <?php if (! empty($ptpProfile['spi'])): ?>
+                        <span class="badge-custom badge-secondary"><i class="fas fa-search-dollar"></i> SPI: <?= esc($ptpProfile['spi']) ?></span>
+                    <?php endif; ?>
+                    <?php if (! empty($ptpProfile['ult'])): ?>
+                        <span class="badge-custom badge-secondary"><i class="fas fa-headset"></i> ULT: <?= esc($ptpProfile['ult']) ?></span>
+                    <?php endif; ?>
+                    <?php if (! empty($ptpProfile['mentor_magang'])): ?>
+                        <span class="badge-custom badge-secondary"><i class="fas fa-user-check"></i> <?= esc($ptpProfile['mentor_magang']) ?></span>
+                    <?php endif; ?>
+                    <?php if (! empty($ptpProfile['agen_perubahan'])): ?>
+                        <span class="badge-custom badge-secondary"><i class="fas fa-bolt"></i> <?= esc($ptpProfile['agen_perubahan']) ?></span>
+                    <?php endif; ?>
+                    <?php if (! empty($ptpProfile['anti_gratifikasi'])): ?>
+                        <span class="badge-custom badge-secondary"><i class="fas fa-balance-scale"></i> <?= esc($ptpProfile['anti_gratifikasi']) ?></span>
+                    <?php endif; ?>
+                    <?php if (! empty($ptpProfile['korpri'])): ?>
+                        <span class="badge-custom badge-secondary"><i class="fas fa-ribbon"></i> <?= esc($ptpProfile['korpri']) ?></span>
+                    <?php endif; ?>
+                    <?php if (! empty($ptpProfile['dwp'])): ?>
+                        <span class="badge-custom badge-secondary"><i class="fas fa-female"></i> <?= esc($ptpProfile['dwp']) ?></span>
+                    <?php endif; ?>
+                </div>
+            </div>
+
+            <div class="no-print" style="display:flex;flex-direction:column;align-items:flex-end;gap:10px;">
+                <?php if (! empty($ptpNavList)): ?>
+                <div style="min-width:260px;">
+                    <label class="form-label-dark" style="margin-bottom:4px;font-size:11px;">Pindah Cepat Pegawai JF PTP (18 Orang)</label>
+                    <select class="form-control-dark" style="padding:7px 10px;font-size:12.5px;" onchange="if (this.value) window.location.href = '<?= base_url('abk') ?>/' + encodeURIComponent(this.value);">
+                        <?php foreach ($ptpNavList as $pNip => $pInfo): ?>
+                            <option value="<?= esc($pNip) ?>" <?= (string) $pNip === (string) $nip ? 'selected' : '' ?>>
+                                <?= esc($pInfo['nama']) ?> — <?= esc($pInfo['jenjang']) ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <?php endif; ?>
+
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                    <button type="button" class="btn-info-dark" onclick="window.print()">
+                        <i class="fas fa-print"></i> Cetak Tabel
+                    </button>
+                    <?php if ($canEdit): ?>
+                    <button type="button" id="btnToggleModeAbk" class="btn-primary-dark" onclick="toggleAbkEditMode()">
+                        <i class="fas fa-<?= $defaultEditMode ? 'eye' : 'edit' ?>"></i>
+                        <span id="lblToggleModeAbk"><?= $defaultEditMode ? 'Lihat Mode Hasil' : 'Isi / Edit Tabel ABK' ?></span>
+                    </button>
+                    <?php endif; ?>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- STAT CARDS RINGKASAN JAM EFEKTIF -->
+<div class="grid grid-3" style="margin-bottom:20px;">
+    <div class="stat-card">
+        <div class="stat-icon accent"><i class="fas fa-tasks"></i></div>
+        <div class="stat-text">
+            <div class="stat-value"><span id="statJmlAktif"><?= $jmlAktif ?></span> <small style="font-size:14px;color:var(--text-muted);font-weight:500;">/ <span id="statJmlTotal"><?= $jmlSeluruh ?></span></small></div>
+            <div class="stat-label">Uraian Tugas Aktif Dikerjakan</div>
+        </div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-icon info"><i class="fas fa-business-time"></i></div>
+        <div class="stat-text">
+            <div class="stat-value"><span id="statTotalJam"><?= $fmtAngka($totalJam, 2) ?></span> <small style="font-size:14px;color:var(--text-muted);font-weight:500;">Jam</small></div>
+            <div class="stat-label">Total Jam Efektif (Standar: 1.250 Jam/Thn)</div>
+        </div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-icon <?= $warnaBeban ?>" id="statIconBeban"><i class="fas fa-chart-line"></i></div>
+        <div class="stat-text">
+            <div class="stat-value"><span id="statIndeks"><?= number_format($indeksBeban, 2, ',', '.') ?></span> <small style="font-size:14px;color:var(--text-muted);font-weight:500;">(<span id="statPersen"><?= $fmtAngka($persenEfek, 1) ?></span>%)</small></div>
+            <div class="stat-label" id="statKategoriBeban"><?= esc($kategoriBeban) ?></div>
+        </div>
+    </div>
+</div>
+
+<!-- PANDUAN SINGKAT (TAMPIL SAAT MODE EDIT) -->
+<div id="abkPanduanBox" class="card-dark no-print" style="margin-bottom:20px;border-color:var(--border-accent);display:<?= $defaultEditMode ? 'block' : 'none' ?>;">
+    <div class="card-body-dark" style="padding:14px 18px;font-size:12.5px;line-height:1.6;color:var(--text-secondary);">
+        <div style="font-weight:700;color:var(--accent-light);margin-bottom:4px;">
+            <i class="fas fa-info-circle"></i> Panduan Pengisian Tabel ABK JF PTP (Jam Kerja Efektif)
+        </div>
+        <ul style="margin:0;padding-left:18px;">
+            <li><strong>Daftar Uraian Tugas Otomatis:</strong> Baris di bawah telah disesuaikan otomatis dengan jenjang <strong><?= esc($ptpProfile['jenjang']) ?></strong>, <strong><?= esc($ptpProfile['tim_kerja']) ?></strong>, serta SK Tim Pendukung Anda. Biarkan <code>Volume = 0</code> untuk butir yang tidak dikerjakan.</li>
+            <li><strong>Tugas yang Dikerjakan Mencicil / Paruh Waktu:</strong> Jika 1 tugas diselesaikan dalam rentang beberapa hari tetapi hanya disisihkan sebagian jam per hari, hitung <strong>akumulasi jam efektifnya saja</strong> — <em>bukan</em> jam kerja penuh seminggu. Contoh: dikerjakan <strong>1 minggu kerja (5 hari)</strong> @ <strong>2 jam efektif/hari</strong> &rarr; Norma Waktu = <code>5 &times; 2 = 10 jam</code> (gunakan menu <strong>&#129518; Hitung bertahap: Hari &times; Jam/hari</strong> pada kolom Norma Waktu).</li>
+            <li><strong>Acuan Jam Kerja Efektif Penuh (BKN):</strong> Hanya gunakan angka penuh bila fokus seharian penuh pada 1 tugas tersebut: <code>1 hari penuh = 5,5 jam</code>, <code>1 minggu penuh (5 hr &times; 5,5 jam) = 27,5 jam</code>, standar tahunan = <code>1.250 jam</code>. Perjalanan dinas pemantau biasa, peserta pelatihan, atau panitia teknis lapangan tidak perlu dihitung.</li>
+        </ul>
+    </div>
+</div>
+
+<!-- TABEL UTAMA ABK JF PTP -->
+<div id="abkContainer" class="card-dark <?= $defaultEditMode ? 'abk-mode-edit' : 'abk-mode-view' ?>">
+    <div class="card-header-dark">
+        <h5><i class="fas fa-table header-icon"></i> Tabel Analisis Beban Kerja (ABK) — Jabatan Fungsional PTP</h5>
+        <div class="no-print" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <div class="only-view" style="display:flex;gap:6px;">
+                <button type="button" class="abk-filter-btn <?= $hasSavedData && $jmlAktif > 0 ? 'active' : '' ?>" id="btnFilterAktif" onclick="setAbkFilter('aktif')">
+                    <i class="fas fa-check-circle"></i> Hanya yang Dikerjakan (<span id="lblCountAktif"><?= $jmlAktif ?></span>)
+                </button>
+                <button type="button" class="abk-filter-btn <?= ! ($hasSavedData && $jmlAktif > 0) ? 'active' : '' ?>" id="btnFilterSemua" onclick="setAbkFilter('semua')">
+                    <i class="fas fa-list"></i> Semua Template (<span id="lblCountSemua"><?= $jmlSeluruh ?></span>)
+                </button>
+            </div>
+            <?php if ($canEdit): ?>
+            <button type="button" class="btn-success-dark only-edit" data-toggle="modal" data-target="#modalTambahBarisPtp">
+                <i class="fas fa-plus"></i> Tambah Uraian Tugas Lainnya
+            </button>
+            <?php endif; ?>
+        </div>
+    </div>
+
+    <form method="POST" action="<?= base_url('abk/simpan-ptp/' . urlencode($nip)) ?>" id="formAbkPtp">
+        <?= csrf_field() ?>
+        <div class="card-body-dark" style="padding:0;">
+            <div style="overflow-x:auto;">
+                <table class="table-dark-custom abk-table" id="tblAbkPtp">
+                    <thead>
+                        <tr>
+                            <th style="width:56px;text-align:center;">No</th>
+                            <th style="min-width:340px;">Uraian Tugas</th>
+                            <th style="width:170px;text-align:center;">
+                                Volume
+                                <div style="font-size:10px;font-weight:400;text-transform:none;letter-spacing:0;color:var(--text-muted);margin-top:2px;">(Berapa kali / berkas dlm 1 thn)</div>
+                            </th>
+                            <th style="width:195px;text-align:center;">
+                                Norma Waktu
+                                <div style="font-size:10px;font-weight:400;text-transform:none;letter-spacing:0;color:var(--text-muted);margin-top:2px;">(Jam efektif per 1x pengerjaan)</div>
+                            </th>
+                            <th style="width:140px;text-align:center;">
+                                Total
+                                <div style="font-size:10px;font-weight:400;text-transform:none;letter-spacing:0;color:var(--text-muted);margin-top:2px;">(Jam Efektif)</div>
+                            </th>
+                            <th class="only-edit no-print" style="width:54px;text-align:center;"></th>
+                        </tr>
+                    </thead>
+                    <tbody id="tbodyAbkPtp">
+                    <?php
+                    $currentCat = null;
+                    $noUrut     = 0;
+                    foreach ($rows as $idx => $r):
+                        $noUrut++;
+                        $vol      = (float) ($r['volume'] ?? 0);
+                        $norma    = (float) ($r['norma_jam'] ?? 0);
+                        $totRow   = $vol * $norma;
+                        $isZero   = ($vol <= 0 || $norma <= 0);
+                        $kat      = (string) ($r['kategori_tugas'] ?? 'Lainnya');
+                        $isBerkas = ! empty($r['is_berkas']);
+                        $isCustom = ! empty($r['is_custom']);
+
+                        if ($kat !== $currentCat):
+                            $currentCat = $kat;
+                    ?>
+                        <tr class="abk-cat-row" data-cat="<?= esc($kat) ?>">
+                            <td colspan="6"><i class="fas fa-folder-open" style="margin-right:6px;"></i><?= esc($kat) ?></td>
+                        </tr>
+                    <?php endif; ?>
+                        <tr class="abk-item-row <?= $isZero ? 'abk-zero-row' : '' ?>" data-cat="<?= esc($kat) ?>" data-active="<?= $isZero ? '0' : '1' ?>">
+                            <td style="text-align:center;font-weight:600;color:var(--text-muted);" class="js-col-no"><?= $noUrut ?></td>
+                            <td>
+                                <input type="hidden" name="items[<?= $idx ?>][id_abk]" value="<?= (int) ($r['id_abk'] ?? 0) ?>">
+                                <input type="hidden" name="items[<?= $idx ?>][kode_butir]" value="<?= esc($r['kode_butir'] ?? 'CUSTOM') ?>">
+                                <input type="hidden" name="items[<?= $idx ?>][kategori_tugas]" value="<?= esc($kat) ?>">
+                                <input type="hidden" name="items[<?= $idx ?>][satuan_hasil]" value="<?= esc($r['satuan_hasil'] ?? 'Kegiatan') ?>">
+
+                                <?php if ($isCustom): ?>
+                                    <div class="only-view abk-uraian-title"><?= esc($r['uraian_tugas']) ?></div>
+                                    <div class="only-edit">
+                                        <input type="text" name="items[<?= $idx ?>][uraian_tugas]" value="<?= esc($r['uraian_tugas']) ?>" class="form-control-dark" style="font-size:13px;padding:7px 10px;font-weight:600;" required placeholder="Tulis uraian tugas...">
+                                    </div>
+                                <?php else: ?>
+                                    <input type="hidden" name="items[<?= $idx ?>][uraian_tugas]" value="<?= esc($r['uraian_tugas']) ?>">
+                                    <div class="abk-uraian-title"><?= esc($r['uraian_tugas']) ?></div>
+                                <?php endif; ?>
+
+                                <?php if (! empty($r['hint'])): ?>
+                                    <div class="abk-hint only-edit"><i class="fas fa-lightbulb" style="color:var(--warning);margin-right:4px;"></i><?= esc($r['hint']) ?></div>
+                                <?php endif; ?>
+
+                                <?php $ketText = trim((string) ($r['keterangan'] ?? '')); ?>
+                                <div class="abk-ket-view only-view js-view-ket" style="<?= $ketText === '' ? 'display:none;' : '' ?>"><i class="fas fa-sticky-note"></i> <span class="js-view-ket-text"><?= esc($ketText) ?></span></div>
+
+                                <div class="only-edit" style="margin-top:6px;">
+                                    <input type="text" name="items[<?= $idx ?>][keterangan]" value="<?= esc($r['keterangan'] ?? '') ?>"
+                                           class="form-control-dark js-input-ket" style="font-size:12px;padding:5px 9px;"
+                                           oninput="syncRowViewText(this.closest('tr'))"
+                                           placeholder="Catatan rincian kegiatan / perhitungan (misal: 5 hari × 2 jam/hari)...">
+                                </div>
+                            </td>
+
+                            <!-- KOLOM VOLUME -->
+                            <td style="text-align:center;">
+                                <div class="only-view" style="font-weight:600;color:var(--text-primary);font-size:13.5px;">
+                                    <span class="js-view-vol"><?= $fmtAngka($vol, 2) ?></span>
+                                    <div style="font-size:11px;font-weight:400;color:var(--text-muted);"><?= esc($r['satuan_hasil'] ?? 'Kali') ?></div>
+                                </div>
+                                <div class="only-edit">
+                                    <input type="number" name="items[<?= $idx ?>][volume]" value="<?= $vol > 0 ? esc((string) $vol) : '0' ?>"
+                                           min="0" step="any" class="form-control-dark abk-input-num js-input-vol" oninput="recalcAbkTable()">
+                                    <select class="form-control-dark abk-preset-sel" onchange="applyPreset(this, '.js-input-vol')">
+                                        <option value="">Bantu isi volume...</option>
+                                        <option value="0">0 — Tidak mengerjakan</option>
+                                        <?php if ($isBerkas): ?>
+                                            <option value="25">±25 berkas</option>
+                                            <option value="100">±100 berkas</option>
+                                            <option value="200">±200 berkas</option>
+                                            <option value="350">±350 berkas</option>
+                                        <?php else: ?>
+                                            <option value="1">1x setahun</option>
+                                            <option value="2">2x setahun (Semesteran)</option>
+                                            <option value="4">4x setahun (Triwulan)</option>
+                                            <option value="12">12x setahun (Bulanan)</option>
+                                            <option value="48">48x setahun (Mingguan)</option>
+                                        <?php endif; ?>
+                                    </select>
+                                </div>
+                            </td>
+
+                            <!-- KOLOM NORMA WAKTU (JAM EFEKTIF) -->
+                            <td style="text-align:center;">
+                                <div class="only-view" style="font-weight:600;color:var(--text-primary);font-size:13.5px;">
+                                    <span class="js-view-norma"><?= $fmtAngka($norma, 2) ?></span> <span style="font-size:11.5px;font-weight:400;color:var(--text-muted);">Jam</span>
+                                    <?php if ($norma > 0 && $norma < 1): ?>
+                                        <div style="font-size:11px;font-weight:400;color:var(--text-muted);">(±<?= round($norma * 60) ?> menit)</div>
+                                    <?php endif; ?>
+                                </div>
+                                <div class="only-edit">
+                                    <input type="number" name="items[<?= $idx ?>][norma_jam]" value="<?= $norma > 0 ? esc((string) round($norma, 4)) : '0' ?>"
+                                           min="0" step="any" class="form-control-dark abk-input-num js-input-norma" oninput="recalcAbkTable()">
+                                    <select class="form-control-dark abk-preset-sel" onchange="applyPreset(this, '.js-input-norma')">
+                                        <option value="">Bantu konversi jam...</option>
+                                        <option value="__CALC__">&#129518; Hitung bertahap (Hari &times; Jam/hr)...</option>
+                                        <option value="0">0 — Tidak ada</option>
+                                        <?php if ($isBerkas): ?>
+                                            <option value="0.0833">5 menit/berkas (0,0833 jam)</option>
+                                            <option value="0.1667">10 menit/berkas (0,1667 jam)</option>
+                                            <option value="0.25">15 menit/berkas (0,25 jam)</option>
+                                            <option value="0.5">30 menit/berkas (0,5 jam)</option>
+                                        <?php else: ?>
+                                            <option value="0.25">15 menit (0,25 jam)</option>
+                                            <option value="0.5">30 menit (0,5 jam)</option>
+                                            <option value="1">1 jam efektif</option>
+                                            <option value="2">2 jam efektif</option>
+                                            <option value="3.5">Setengah hari (3,5 jam)</option>
+                                            <option value="5.5">1 hari penuh @5,5j (5,5 jam)</option>
+                                            <option value="11">2 hari penuh @5,5j (11 jam)</option>
+                                            <option value="16.5">3 hari penuh @5,5j (16,5 jam)</option>
+                                            <option value="27.5">1 minggu penuh @5,5j/hr (27,5 jam)</option>
+                                        <?php endif; ?>
+                                    </select>
+                                </div>
+                            </td>
+
+                            <!-- KOLOM TOTAL (JAM EFEKTIF) -->
+                            <td class="abk-total-cell js-col-total">
+                                <?= $fmtAngka($totRow, 2) ?>
+                            </td>
+
+                            <!-- KOLOM HAPUS (KHUSUS BARIS TAMBAHAN DI MODE EDIT) -->
+                            <td class="only-edit no-print" style="text-align:center;">
+                                <?php if ($isCustom): ?>
+                                    <button type="button" class="btn-danger-dark btn-sm-custom" onclick="hapusBarisAbk(this)" title="Hapus baris tambahan ini">
+                                        <i class="fas fa-trash"></i>
+                                    </button>
+                                <?php endif; ?>
+                            </td>
+                        </tr>
+                    <?php endforeach; ?>
+                    </tbody>
+                    <tfoot>
+                        <tr style="background:var(--bg-secondary);border-top:2px solid var(--accent);">
+                            <td colspan="4" style="padding:14px 16px;text-align:right;font-weight:700;color:var(--text-primary);font-size:13.5px;">
+                                TOTAL BEBAN KERJA (JAM EFEKTIF / TAHUN)
+                            </td>
+                            <td style="padding:14px 16px;text-align:center;font-weight:800;color:var(--accent-light);font-size:16px;white-space:nowrap;">
+                                <span id="tfootTotalJam"><?= $fmtAngka($totalJam, 2) ?></span> Jam
+                            </td>
+                            <td class="only-edit no-print"></td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+
+            <div id="emptyAktifNotice" class="only-view" style="display:none;padding:28px 20px;text-align:center;color:var(--text-muted);font-size:13.5px;">
+                <i class="fas fa-clipboard-list" style="font-size:24px;margin-bottom:8px;display:block;color:var(--accent-light);"></i>
+                Belum ada uraian tugas yang diisi volumenya.
+                <?php if ($canEdit): ?>
+                    Klik tombol <strong>Isi / Edit Tabel ABK</strong> di kanan atas untuk mulai mengisi.
+                <?php endif; ?>
+            </div>
+        </div>
+
+        <?php if ($canEdit): ?>
+        <div class="abk-sticky-save only-edit no-print">
+            <div style="font-size:13px;color:var(--text-secondary);">
+                Total sementara: <strong style="color:var(--accent-light);font-size:15px;" id="stickyTotalJam"><?= $fmtAngka($totalJam, 2) ?> Jam Efektif</strong>
+                <span style="color:var(--text-muted);margin-left:6px;">(Standar BKN: 1.250 Jam/Tahun)</span>
+            </div>
+            <div style="display:flex;gap:8px;">
+                <?php if ($hasSavedData): ?>
+                <button type="button" class="btn-warning-dark" onclick="toggleAbkEditMode()">
+                    <i class="fas fa-times"></i> Selesai Mengedit
+                </button>
+                <?php endif; ?>
+                <button type="submit" class="btn-primary-dark">
+                    <i class="fas fa-save"></i> Simpan Tabel ABK
+                </button>
+            </div>
+        </div>
+        <?php endif; ?>
+    </form>
+</div>
+
+<?php if ($canEdit): ?>
+<!-- MODAL TAMBAH BARIS URAIAN TUGAS LAINNYA -->
+<div class="modal fade" id="modalTambahBarisPtp" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog modal-lg" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title"><i class="fas fa-plus-circle" style="color:var(--accent);margin-right:8px;"></i>Tambah Uraian Tugas ABK Lainnya</h5>
+                <button type="button" class="close" data-dismiss="modal"><span>&times;</span></button>
+            </div>
+            <div class="modal-body">
+                <div class="form-group">
+                    <label class="form-label-dark">Pilih Cepat dari Template Tugas Tambahan (Opsional)</label>
+                    <select id="selExtraTemplate" class="form-control-dark" onchange="pilihExtraTemplate(this.value)">
+                        <option value="">— Ketik Uraian Tugas Baru Sendiri —</option>
+                        <?php foreach ($extraTemplates as $i => $et): ?>
+                            <option value="<?= $i ?>"><?= esc($et['label']) ?> — <?= esc($et['uraian_tugas']) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <div class="row">
+                    <div class="col-md-8 form-group">
+                        <label class="form-label-dark">Kelompok Kategori</label>
+                        <?php
+                        $existingKats = [];
+                        foreach ($rows as $rKat) {
+                            $kName = (string) ($rKat['kategori_tugas'] ?? '');
+                            if ($kName !== '' && ! in_array($kName, $existingKats, true)) {
+                                $existingKats[] = $kName;
+                            }
+                        }
+                        $defaultTambahanKat = 'D. Keterlibatan di Tim Pendukung Internal — Tugas Tambahan';
+                        if (! in_array($defaultTambahanKat, $existingKats, true)) {
+                            $existingKats[] = $defaultTambahanKat;
+                        }
+                        ?>
+                        <select id="newRowKategori" class="form-control-dark">
+                            <?php foreach ($existingKats as $ek): ?>
+                                <option value="<?= esc($ek) ?>" <?= $ek === $defaultTambahanKat ? 'selected' : '' ?>><?= esc($ek) ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                    <div class="col-md-4 form-group">
+                        <label class="form-label-dark">Satuan Hasil</label>
+                        <input type="text" id="newRowSatuan" class="form-control-dark" value="Kegiatan / Laporan">
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label class="form-label-dark">Uraian Tugas *</label>
+                    <textarea id="newRowUraian" class="form-control-dark" rows="2" placeholder="Contoh: Mentor Magang Kemnaker (2 orang peserta magang)..."></textarea>
+                </div>
+                <div class="row">
+                    <div class="col-md-4 form-group">
+                        <label class="form-label-dark">Volume (1 Tahun)</label>
+                        <input type="number" id="newRowVol" class="form-control-dark" min="0" step="any" value="1">
+                    </div>
+                    <div class="col-md-4 form-group">
+                        <label class="form-label-dark">Norma Waktu (Jam Efektif)</label>
+                        <input type="number" id="newRowNorma" class="form-control-dark" min="0" step="any" value="2">
+                    </div>
+                    <div class="col-md-4 form-group">
+                        <label class="form-label-dark">Catatan (Opsional)</label>
+                        <input type="text" id="newRowKet" class="form-control-dark" placeholder="Keterangan singkat...">
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn-warning-dark" data-dismiss="modal">Batal</button>
+                <button type="button" class="btn-primary-dark" onclick="tambahkanBarisKeTabel()"><i class="fas fa-check"></i> Masukkan ke Tabel</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL KALKULATOR NORMA WAKTU BERTAHAP (HARI × JAM EFEKTIF/HARI) -->
+<div class="modal fade" id="modalKalkulatorNorma" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title"><i class="fas fa-calculator" style="color:var(--accent);margin-right:8px;"></i>Hitung Norma Waktu Bertahap</h5>
+                <button type="button" class="close" data-dismiss="modal"><span>&times;</span></button>
+            </div>
+            <div class="modal-body">
+                <div style="font-size:12px;color:var(--text-muted);margin-bottom:4px;">Uraian Tugas:</div>
+                <div id="calcJudulTugas" style="font-weight:700;font-size:13.5px;color:var(--text-primary);margin-bottom:14px;padding:8px 12px;background:var(--bg-secondary);border-radius:var(--radius-sm);border-left:3px solid var(--accent);">-</div>
+
+                <div class="form-group">
+                    <label class="form-label-dark">1. Berapa hari kerja tugas ini dikerjakan hingga selesai (per 1x output)?</label>
+                    <div style="display:flex;gap:8px;align-items:center;">
+                        <input type="number" id="calcJmlHari" class="form-control-dark" min="0.5" step="any" value="5" oninput="updatePreviewKalkulator()" style="max-width:130px;font-weight:700;">
+                        <span style="font-size:13px;color:var(--text-secondary);">hari kerja</span>
+                    </div>
+                    <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:7px;">
+                        <button type="button" class="abk-filter-btn" style="padding:3px 9px;font-size:11px;" onclick="setCalcHari(2)">2 hari</button>
+                        <button type="button" class="abk-filter-btn" style="padding:3px 9px;font-size:11px;" onclick="setCalcHari(3)">3 hari</button>
+                        <button type="button" class="abk-filter-btn" style="padding:3px 9px;font-size:11px;" onclick="setCalcHari(5)">5 hari (1 minggu kerja)</button>
+                        <button type="button" class="abk-filter-btn" style="padding:3px 9px;font-size:11px;" onclick="setCalcHari(10)">10 hari (2 minggu)</button>
+                        <button type="button" class="abk-filter-btn" style="padding:3px 9px;font-size:11px;" onclick="setCalcHari(20)">20 hari (1 bulan)</button>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label-dark">2. Rata-rata waktu efektif yang disisihkan per hari untuk tugas ini?</label>
+                    <div style="display:flex;gap:8px;align-items:center;">
+                        <input type="number" id="calcDurasiHarian" class="form-control-dark" min="0.1" step="any" value="2" oninput="updatePreviewKalkulator()" style="max-width:130px;font-weight:700;">
+                        <select id="calcSatuanHarian" class="form-control-dark" onchange="updatePreviewKalkulator()" style="max-width:170px;">
+                            <option value="jam">Jam efektif / hari</option>
+                            <option value="menit">Menit / hari</option>
+                        </select>
+                    </div>
+                    <div style="font-size:11.5px;color:var(--text-muted);margin-top:5px;">
+                        Catatan: 1 hari kerja penuh BKN = <code>5,5 jam efektif</code>. Isi sesuai jam yang benar-benar disisihkan (misal <code>2</code> jam/hari).
+                    </div>
+                </div>
+
+                <div style="margin-top:14px;padding:12px 14px;border-radius:var(--radius-sm);background:rgba(99,102,241,0.10);border:1px solid var(--border-accent);">
+                    <div style="font-size:11.5px;color:var(--text-muted);">Hasil Norma Waktu (per 1x pengerjaan):</div>
+                    <div style="font-size:18px;font-weight:800;color:var(--accent-light);margin-top:2px;" id="calcHasilTeks">10 Jam Efektif</div>
+                    <div style="font-size:12px;color:var(--text-secondary);margin-top:2px;" id="calcRumusTeks">5 hari kerja &times; 2 jam efektif/hari = 10 jam</div>
+                </div>
+
+                <div style="margin-top:12px;">
+                    <label style="display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--text-secondary);cursor:pointer;margin:0;">
+                        <input type="checkbox" id="calcIsiCatatan" checked>
+                        <span>Catat otomatis rincian perhitungan ke kolom keterangan baris ini</span>
+                    </label>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn-warning-dark" data-dismiss="modal">Batal</button>
+                <button type="button" class="btn-primary-dark" onclick="terapkanKalkulatorNorma()"><i class="fas fa-check"></i> Terapkan ke Norma Waktu</button>
+            </div>
+        </div>
+    </div>
+</div>
+<?php endif; ?>
+
+<?= $this->endSection() ?>
+
+<?= $this->section('scripts') ?>
+<script>
+const STANDAR_JAM_TAHUN = 1250;
+const EXTRA_TEMPLATES   = <?= json_encode($extraTemplates ?? [], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
+let nextRowIndex        = <?= count($rows) + 10 ?>;
+let currentViewFilter   = '<?= ($hasSavedData && $jmlAktif > 0) ? 'aktif' : 'semua' ?>';
+
+function fmtIdNumber(num, maxDec = 2) {
+    if (!isFinite(num) || num <= 0) return '0';
+    return num.toLocaleString('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: maxDec });
+}
+
+function escHtml(str) {
+    return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+let activeCalcRow = null;
+
+function syncRowViewText(tr) {
+    if (!tr) return;
+    const ketInp  = tr.querySelector('.js-input-ket');
+    const ketWrap = tr.querySelector('.js-view-ket');
+    const ketTxt  = tr.querySelector('.js-view-ket-text');
+    if (ketInp && ketWrap && ketTxt) {
+        const val = ketInp.value.trim();
+        ketTxt.textContent = val;
+        ketWrap.style.display = val !== '' ? '' : 'none';
+    }
+}
+
+function applyPreset(sel, inputSelector) {
+    if (sel.value === '') return;
+    const val = sel.value;
+    sel.value = '';
+
+    const tr = sel.closest('tr');
+    if (val === '__CALC__') {
+        bukaKalkulatorNorma(tr);
+        return;
+    }
+
+    const td  = sel.closest('td');
+    const inp = td ? td.querySelector(inputSelector) : null;
+    if (inp) {
+        inp.value = val;
+        recalcAbkTable();
+    }
+}
+
+function bukaKalkulatorNorma(tr) {
+    if (!tr) return;
+    activeCalcRow = tr;
+    const titleEl = tr.querySelector('.abk-uraian-title') || tr.querySelector('input[name$="[uraian_tugas]"]');
+    const judul   = titleEl ? (titleEl.value !== undefined && titleEl.tagName === 'INPUT' ? titleEl.value : titleEl.textContent) : '-';
+    document.getElementById('calcJudulTugas').textContent = (judul || '-').trim();
+    updatePreviewKalkulator();
+    $('#modalKalkulatorNorma').modal('show');
+}
+
+function setCalcHari(hari) {
+    document.getElementById('calcJmlHari').value = hari;
+    updatePreviewKalkulator();
+}
+
+function hitungNilaiKalkulator() {
+    const hari   = Math.max(0, parseFloat(document.getElementById('calcJmlHari').value) || 0);
+    const durasi = Math.max(0, parseFloat(document.getElementById('calcDurasiHarian').value) || 0);
+    const satuan = document.getElementById('calcSatuanHarian').value;
+    const jamPerHari = satuan === 'menit' ? (durasi / 60) : durasi;
+    const totalJam   = Math.round((hari * jamPerHari) * 10000) / 10000;
+    const labelDur   = satuan === 'menit'
+        ? `${fmtIdNumber(durasi, 0)} menit/hari`
+        : `${fmtIdNumber(durasi, 2)} jam efektif/hari`;
+    const rumus = `${fmtIdNumber(hari, 2)} hari kerja × ${labelDur} = ${fmtIdNumber(totalJam, 2)} jam`;
+    return { totalJam, rumus };
+}
+
+function updatePreviewKalkulator() {
+    const { totalJam, rumus } = hitungNilaiKalkulator();
+    document.getElementById('calcHasilTeks').textContent = fmtIdNumber(totalJam, 2) + ' Jam Efektif';
+    document.getElementById('calcRumusTeks').textContent = rumus;
+}
+
+function terapkanKalkulatorNorma() {
+    if (!activeCalcRow) return;
+    const { totalJam, rumus } = hitungNilaiKalkulator();
+    const normaInp = activeCalcRow.querySelector('.js-input-norma');
+    if (normaInp) {
+        normaInp.value = totalJam;
+    }
+
+    const volInp = activeCalcRow.querySelector('.js-input-vol');
+    if (volInp && (parseFloat(volInp.value) || 0) <= 0 && totalJam > 0) {
+        volInp.value = 1;
+    }
+
+    if (document.getElementById('calcIsiCatatan').checked) {
+        const ketInp = activeCalcRow.querySelector('.js-input-ket');
+        if (ketInp) {
+            const cur = ketInp.value.trim();
+            const cleaned = cur
+                .replace(/\s*\[Norma:[^\]]*\]/g, '')
+                .replace(/^Norma:\s*.*$/i, '')
+                .trim();
+            ketInp.value = cleaned ? `${cleaned} [Norma: ${rumus}]` : `Norma: ${rumus}`;
+            syncRowViewText(activeCalcRow);
+        }
+    }
+
+    $('#modalKalkulatorNorma').modal('hide');
+    recalcAbkTable();
+}
+
+function recalcAbkTable() {
+    let totalJam = 0;
+    let aktifCnt = 0;
+    const itemRows = document.querySelectorAll('#tbodyAbkPtp tr.abk-item-row');
+
+    itemRows.forEach(tr => {
+        const volEl     = tr.querySelector('.js-input-vol');
+        const normaEl   = tr.querySelector('.js-input-norma');
+        const totEl     = tr.querySelector('.js-col-total');
+        const viewVol   = tr.querySelector('.js-view-vol');
+        const viewNorma = tr.querySelector('.js-view-norma');
+
+        const v = volEl ? (parseFloat(volEl.value) || 0) : 0;
+        const n = normaEl ? (parseFloat(normaEl.value) || 0) : 0;
+        const t = Math.max(0, v * n);
+
+        totalJam += t;
+        const isActive = (v > 0 && n > 0);
+        if (isActive) aktifCnt++;
+
+        tr.dataset.active = isActive ? '1' : '0';
+        tr.classList.toggle('abk-zero-row', !isActive);
+        if (totEl) totEl.textContent = fmtIdNumber(t, 2);
+        if (viewVol) viewVol.textContent = fmtIdNumber(v, 2);
+        if (viewNorma) viewNorma.textContent = fmtIdNumber(n, 2);
+    });
+
+    const indeks = totalJam / STANDAR_JAM_TAHUN;
+    const persen = (totalJam / STANDAR_JAM_TAHUN) * 100;
+
+    document.getElementById('statJmlAktif').textContent = aktifCnt;
+    document.getElementById('statJmlTotal').textContent = itemRows.length;
+    document.getElementById('statTotalJam').textContent = fmtIdNumber(totalJam, 2);
+    document.getElementById('statIndeks').textContent   = indeks.toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    document.getElementById('statPersen').textContent   = fmtIdNumber(persen, 1);
+
+    const lblCountAktif = document.getElementById('lblCountAktif');
+    const lblCountSemua = document.getElementById('lblCountSemua');
+    if (lblCountAktif) lblCountAktif.textContent = aktifCnt;
+    if (lblCountSemua) lblCountSemua.textContent = itemRows.length;
+
+    const tfootEl  = document.getElementById('tfootTotalJam');
+    const stickyEl = document.getElementById('stickyTotalJam');
+    if (tfootEl) tfootEl.textContent   = fmtIdNumber(totalJam, 2);
+    if (stickyEl) stickyEl.textContent = fmtIdNumber(totalJam, 2) + ' Jam Efektif';
+
+    const katEl  = document.getElementById('statKategoriBeban');
+    const iconEl = document.getElementById('statIconBeban');
+    if (katEl && iconEl) {
+        if (indeks <= 0) {
+            katEl.textContent = 'Belum Diisi';
+            iconEl.className  = 'stat-icon warning';
+        } else if (indeks < 1.0) {
+            katEl.textContent = 'Kurang (< 1,00)';
+            iconEl.className  = 'stat-icon warning';
+        } else if (indeks <= 1.25) {
+            katEl.textContent = 'Ideal / Sesuai Standar (1,00 – 1,25)';
+            iconEl.className  = 'stat-icon success';
+        } else {
+            katEl.textContent = 'Berlebih (> 1,25)';
+            iconEl.className  = 'stat-icon danger';
+        }
+    }
+
+    refreshRowVisibilityAndNumbers();
+}
+
+function refreshRowVisibilityAndNumbers() {
+    const container  = document.getElementById('abkContainer');
+    const isEditMode = container.classList.contains('abk-mode-edit');
+    const showOnlyActive = !isEditMode && currentViewFilter === 'aktif';
+
+    let visibleNo = 0;
+    const activeCats = new Set();
+
+    document.querySelectorAll('#tbodyAbkPtp tr.abk-item-row').forEach(tr => {
+        const show = !showOnlyActive || tr.dataset.active === '1';
+        tr.style.display = show ? '' : 'none';
+        if (show) {
+            visibleNo++;
+            const noCell = tr.querySelector('.js-col-no');
+            if (noCell) noCell.textContent = visibleNo;
+            activeCats.add(tr.dataset.cat || '');
+        }
+    });
+
+    document.querySelectorAll('#tbodyAbkPtp tr.abk-cat-row').forEach(catTr => {
+        const cat = catTr.dataset.cat || '';
+        catTr.style.display = (!showOnlyActive || activeCats.has(cat)) ? '' : 'none';
+    });
+
+    const emptyNotice = document.getElementById('emptyAktifNotice');
+    if (emptyNotice) {
+        emptyNotice.style.display = (!isEditMode && showOnlyActive && visibleNo === 0) ? 'block' : 'none';
+    }
+}
+
+function setAbkFilter(mode) {
+    currentViewFilter = mode;
+    const bAktif = document.getElementById('btnFilterAktif');
+    const bSemua = document.getElementById('btnFilterSemua');
+    if (bAktif) bAktif.classList.toggle('active', mode === 'aktif');
+    if (bSemua) bSemua.classList.toggle('active', mode === 'semua');
+    refreshRowVisibilityAndNumbers();
+}
+
+function toggleAbkEditMode() {
+    const container = document.getElementById('abkContainer');
+    const panduan   = document.getElementById('abkPanduanBox');
+    const btnLbl    = document.getElementById('lblToggleModeAbk');
+    const btnIcon   = document.querySelector('#btnToggleModeAbk i');
+
+    const nowEdit = container.classList.toggle('abk-mode-edit');
+    container.classList.toggle('abk-mode-view', !nowEdit);
+
+    if (panduan) panduan.style.display = nowEdit ? 'block' : 'none';
+    if (btnLbl) btnLbl.textContent = nowEdit ? 'Lihat Mode Hasil' : 'Isi / Edit Tabel ABK';
+    if (btnIcon) btnIcon.className = nowEdit ? 'fas fa-eye' : 'fas fa-edit';
+
+    refreshRowVisibilityAndNumbers();
+}
+
+function pilihExtraTemplate(idx) {
+    if (idx === '' || !EXTRA_TEMPLATES[idx]) return;
+    const t = EXTRA_TEMPLATES[idx];
+    document.getElementById('newRowUraian').value = t.uraian_tugas || '';
+    document.getElementById('newRowSatuan').value = t.satuan_hasil || 'Kegiatan';
+    const katSel = document.getElementById('newRowKategori');
+    if (t.kategori) {
+        let found = false;
+        Array.from(katSel.options).forEach(opt => {
+            if (opt.value === t.kategori) {
+                katSel.value = t.kategori;
+                found = true;
+            }
+        });
+        if (!found) {
+            const newOpt = document.createElement('option');
+            newOpt.value = t.kategori;
+            newOpt.textContent = t.kategori;
+            katSel.appendChild(newOpt);
+            katSel.value = t.kategori;
+        }
+    }
+}
+
+function tambahkanBarisKeTabel() {
+    const uraian = document.getElementById('newRowUraian').value.trim();
+    if (!uraian) {
+        alert('Uraian tugas wajib diisi.');
+        return;
+    }
+    const kat    = document.getElementById('newRowKategori').value;
+    const satuan = document.getElementById('newRowSatuan').value.trim() || 'Kegiatan';
+    const vol    = parseFloat(document.getElementById('newRowVol').value) || 0;
+    const norma  = parseFloat(document.getElementById('newRowNorma').value) || 0;
+    const ket    = document.getElementById('newRowKet').value.trim();
+    const idx    = nextRowIndex++;
+
+    const tbody = document.getElementById('tbodyAbkPtp');
+
+    // Cek apakah header kategori sudah ada; jika belum buat baris kategori
+    let lastInCat = null;
+    tbody.querySelectorAll('tr').forEach(tr => {
+        if (tr.dataset.cat === kat) lastInCat = tr;
+    });
+
+    if (!lastInCat) {
+        const catTr = document.createElement('tr');
+        catTr.className = 'abk-cat-row';
+        catTr.dataset.cat = kat;
+        catTr.innerHTML = `<td colspan="6"><i class="fas fa-folder-open" style="margin-right:6px;"></i>${escHtml(kat)}</td>`;
+        tbody.appendChild(catTr);
+        lastInCat = catTr;
+    }
+
+    const tr = document.createElement('tr');
+    tr.className = 'abk-item-row';
+    tr.dataset.cat = kat;
+    tr.innerHTML = `
+        <td style="text-align:center;font-weight:600;color:var(--text-muted);" class="js-col-no">-</td>
+        <td>
+            <input type="hidden" name="items[${idx}][id_abk]" value="0">
+            <input type="hidden" name="items[${idx}][kode_butir]" value="CUSTOM">
+            <input type="hidden" name="items[${idx}][kategori_tugas]" value="${escHtml(kat)}">
+            <input type="hidden" name="items[${idx}][satuan_hasil]" value="${escHtml(satuan)}">
+            <div class="only-view abk-uraian-title">${escHtml(uraian)}</div>
+            <div class="only-edit">
+                <input type="text" name="items[${idx}][uraian_tugas]" value="${escHtml(uraian)}" class="form-control-dark" style="font-size:13px;padding:7px 10px;font-weight:600;" required>
+            </div>
+            <div class="abk-ket-view only-view js-view-ket" style="${ket ? '' : 'display:none;'}"><i class="fas fa-sticky-note"></i> <span class="js-view-ket-text">${escHtml(ket)}</span></div>
+            <div class="only-edit" style="margin-top:6px;">
+                <input type="text" name="items[${idx}][keterangan]" value="${escHtml(ket)}" class="form-control-dark js-input-ket" style="font-size:12px;padding:5px 9px;" oninput="syncRowViewText(this.closest('tr'))" placeholder="Catatan rincian kegiatan / perhitungan (opsional)...">
+            </div>
+        </td>
+        <td style="text-align:center;">
+            <div class="only-view" style="font-weight:600;color:var(--text-primary);font-size:13.5px;"><span class="js-view-vol">${fmtIdNumber(vol, 2)}</span><div style="font-size:11px;font-weight:400;color:var(--text-muted);">${escHtml(satuan)}</div></div>
+            <div class="only-edit">
+                <input type="number" name="items[${idx}][volume]" value="${vol}" min="0" step="any" class="form-control-dark abk-input-num js-input-vol" oninput="recalcAbkTable()">
+                <select class="form-control-dark abk-preset-sel" onchange="applyPreset(this, '.js-input-vol')">
+                    <option value="">Bantu isi volume...</option>
+                    <option value="1">1x setahun</option>
+                    <option value="4">4x setahun (Triwulan)</option>
+                    <option value="12">12x setahun (Bulanan)</option>
+                    <option value="48">48x setahun (Mingguan)</option>
+                </select>
+            </div>
+        </td>
+        <td style="text-align:center;">
+            <div class="only-view" style="font-weight:600;color:var(--text-primary);font-size:13.5px;"><span class="js-view-norma">${fmtIdNumber(norma, 2)}</span> <span style="font-size:11.5px;font-weight:400;color:var(--text-muted);">Jam</span></div>
+            <div class="only-edit">
+                <input type="number" name="items[${idx}][norma_jam]" value="${norma}" min="0" step="any" class="form-control-dark abk-input-num js-input-norma" oninput="recalcAbkTable()">
+                <select class="form-control-dark abk-preset-sel" onchange="applyPreset(this, '.js-input-norma')">
+                    <option value="">Bantu konversi jam...</option>
+                    <option value="__CALC__">&#129518; Hitung bertahap (Hari &times; Jam/hr)...</option>
+                    <option value="0.5">30 menit (0,5 jam)</option>
+                    <option value="1">1 jam efektif</option>
+                    <option value="2">2 jam efektif</option>
+                    <option value="3.5">Setengah hari (3,5 jam)</option>
+                    <option value="5.5">1 hari penuh @5,5j (5,5 jam)</option>
+                    <option value="27.5">1 minggu penuh @5,5j/hr (27,5 jam)</option>
+                </select>
+            </div>
+        </td>
+        <td class="abk-total-cell js-col-total">${fmtIdNumber(vol * norma, 2)}</td>
+        <td class="only-edit no-print" style="text-align:center;">
+            <button type="button" class="btn-danger-dark btn-sm-custom" onclick="hapusBarisAbk(this)" title="Hapus baris tambahan ini"><i class="fas fa-trash"></i></button>
+        </td>
+    `;
+
+    lastInCat.insertAdjacentElement('afterend', tr);
+
+    document.getElementById('selExtraTemplate').value = '';
+    document.getElementById('newRowUraian').value = '';
+    document.getElementById('newRowKet').value = '';
+    $('#modalTambahBarisPtp').modal('hide');
+
+    recalcAbkTable();
+}
+
+function hapusBarisAbk(btn) {
+    const tr = btn.closest('tr');
+    if (tr) {
+        tr.remove();
+        recalcAbkTable();
+    }
+}
+
+document.addEventListener('DOMContentLoaded', function () {
+    refreshRowVisibilityAndNumbers();
+});
+</script>
+<?= $this->endSection() ?>

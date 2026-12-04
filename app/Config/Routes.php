@@ -53,9 +53,10 @@ $routes->post('/penghargaan/update/(:segment)/(:num)', 'Penghargaan::update/$1/$
 $routes->post('/penghargaan/hapus/(:segment)/(:num)',  'Penghargaan::hapus/$1/$2',  ['filter' => 'role:super_admin,admin,kepala,pegawai']);
 
 // ─── ABK ──────────────────────────────────────────────────────────────────────
-$routes->get('/abk/(:segment)',         'Abk::index/$1',    ['filter' => 'auth']);
-$routes->post('/abk/simpan/(:segment)', 'Abk::simpan/$1',   ['filter' => 'role:super_admin,admin,kepala,pegawai']);
-$routes->post('/abk/update/(:segment)', 'Abk::update/$1',   ['filter' => 'role:super_admin,admin,kepala,pegawai']);
+$routes->get('/abk/(:segment)',             'Abk::index/$1',     ['filter' => 'auth']);
+$routes->post('/abk/simpan/(:segment)',     'Abk::simpan/$1',    ['filter' => 'role:super_admin,admin,kepala,pegawai']);
+$routes->post('/abk/simpan-ptp/(:segment)', 'Abk::simpanPtp/$1', ['filter' => 'role:super_admin,admin,kepala,pegawai']);
+$routes->post('/abk/update/(:segment)',     'Abk::update/$1',    ['filter' => 'role:super_admin,admin,kepala,pegawai']);
 $routes->post('/abk/hapus/(:segment)/(:num)', 'Abk::hapus/$1/$2', ['filter' => 'role:super_admin,admin,kepala,pegawai']);
 
 // ─── TNA ──────────────────────────────────────────────────────────────────────
