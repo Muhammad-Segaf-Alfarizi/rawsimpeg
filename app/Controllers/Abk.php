@@ -104,12 +104,17 @@ class Abk extends BaseController
             $satuanHasil = trim((string) ($item['satuan_hasil'] ?? '')) ?: 'Kegiatan';
             $keterangan  = trim((string) ($item['keterangan'] ?? ''));
 
-            $rawVol   = str_replace(',', '.', trim((string) ($item['volume'] ?? '0')));
-            $rawNorma = str_replace(',', '.', trim((string) ($item['norma_jam'] ?? '0')));
+            $rawVol = str_replace(',', '.', trim((string) ($item['volume'] ?? '0')));
+            $volume = is_numeric($rawVol) ? max(0, round((float) $rawVol, 2)) : 0.0;
 
-            $volume   = is_numeric($rawVol) ? max(0, round((float) $rawVol, 2)) : 0.0;
-            $normaJam = is_numeric($rawNorma) ? max(0, round((float) $rawNorma, 4)) : 0.0;
-            $menit    = round($normaJam * 60, 2);
+            if (isset($item['norma_menit'])) {
+                $rawMenit = str_replace(',', '.', trim((string) $item['norma_menit']));
+                $menit    = is_numeric($rawMenit) ? max(0, round((float) $rawMenit, 2)) : 0.0;
+            } else {
+                $rawNorma = str_replace(',', '.', trim((string) ($item['norma_jam'] ?? '0')));
+                $menit    = is_numeric($rawNorma) ? max(0, round(((float) $rawNorma) * 60, 2)) : 0.0;
+            }
+            $normaJam = round($menit / 60, 4);
 
             $rawPayload = [
                 'nip'                => $nip,
@@ -137,7 +142,7 @@ class Abk extends BaseController
                 $keptIds[$idAbk] = true;
             } else {
                 // Simpan baris template atau baris tambahan yang diisi (atau semua baris template agar konsisten)
-                if ($kodeButir !== 'CUSTOM' || $volume > 0 || $normaJam > 0 || $keterangan !== '') {
+                if ($kodeButir !== 'CUSTOM' || $volume > 0 || $menit > 0 || $keterangan !== '') {
                     $this->abkModel->insert($payload);
                 }
             }
@@ -330,10 +335,11 @@ class Abk extends BaseController
 
             if ($match !== null) {
                 $usedIds[(int) $match['id_abk']] = true;
-                $vol      = (float) ($match['volume'] ?? $match['volume_kerja'] ?? 0);
-                $normaJam = ($match['norma_jam'] !== null && $match['norma_jam'] !== '')
-                    ? (float) $match['norma_jam']
-                    : round(((float) ($match['waktu_penyelesaian'] ?? $match['norma_waktu'] ?? 0)) / 60, 4);
+                $vol        = (float) ($match['volume'] ?? $match['volume_kerja'] ?? 0);
+                $savedMenit = (float) ($match['waktu_penyelesaian'] ?? $match['norma_waktu'] ?? 0);
+                $normaMenit = $savedMenit > 0
+                    ? round($savedMenit, 2)
+                    : round(((float) ($match['norma_jam'] ?? 0)) * 60, 2);
 
                 $merged[] = [
                     'id_abk'         => (int) $match['id_abk'],
@@ -342,7 +348,8 @@ class Abk extends BaseController
                     'uraian_tugas'   => (string) ($match['uraian_tugas'] ?: $tpl['uraian_tugas']),
                     'satuan_hasil'   => (string) ($match['satuan_hasil'] ?: $tpl['satuan_hasil']),
                     'volume'         => $vol,
-                    'norma_jam'      => $normaJam,
+                    'norma_menit'    => $normaMenit,
+                    'norma_jam'      => round($normaMenit / 60, 4),
                     'keterangan'     => (string) ($match['keterangan'] ?? ''),
                     'hint'           => $tpl['hint'],
                     'is_berkas'      => (bool) $tpl['is_berkas'],
@@ -356,6 +363,7 @@ class Abk extends BaseController
                     'uraian_tugas'   => $tpl['uraian_tugas'],
                     'satuan_hasil'   => $tpl['satuan_hasil'],
                     'volume'         => 0.0,
+                    'norma_menit'    => 0.0,
                     'norma_jam'      => 0.0,
                     'keterangan'     => '',
                     'hint'           => $tpl['hint'],
@@ -371,15 +379,16 @@ class Abk extends BaseController
             if (isset($usedIds[$id])) {
                 continue;
             }
-            $vol      = (float) ($sr['volume'] ?? $sr['volume_kerja'] ?? 0);
-            $normaJam = ($sr['norma_jam'] !== null && $sr['norma_jam'] !== '')
-                ? (float) $sr['norma_jam']
-                : round(((float) ($sr['waktu_penyelesaian'] ?? $sr['norma_waktu'] ?? 0)) / 60, 4);
-            $ketOld   = trim((string) ($sr['keterangan'] ?? ''));
-            $kodeOld  = trim((string) ($sr['kode_butir'] ?? ''));
+            $vol        = (float) ($sr['volume'] ?? $sr['volume_kerja'] ?? 0);
+            $savedMenit = (float) ($sr['waktu_penyelesaian'] ?? $sr['norma_waktu'] ?? 0);
+            $normaMenit = $savedMenit > 0
+                ? round($savedMenit, 2)
+                : round(((float) ($sr['norma_jam'] ?? 0)) * 60, 2);
+            $ketOld     = trim((string) ($sr['keterangan'] ?? ''));
+            $kodeOld    = trim((string) ($sr['kode_butir'] ?? ''));
 
             // Lewati baris placeholder template lama yang belum pernah diisi (0 volume & tanpa catatan)
-            if ($kodeOld !== '' && $kodeOld !== 'CUSTOM' && $vol <= 0 && $normaJam <= 0 && $ketOld === '') {
+            if ($kodeOld !== '' && $kodeOld !== 'CUSTOM' && $vol <= 0 && $normaMenit <= 0 && $ketOld === '') {
                 continue;
             }
 
@@ -390,7 +399,8 @@ class Abk extends BaseController
                 'uraian_tugas'   => (string) ($sr['uraian_tugas'] ?: ($sr['nama_kegiatan'] ?? '')),
                 'satuan_hasil'   => (string) ($sr['satuan_hasil'] ?: ($sr['satuan'] ?: 'Kegiatan')),
                 'volume'         => $vol,
-                'norma_jam'      => $normaJam,
+                'norma_menit'    => $normaMenit,
+                'norma_jam'      => round($normaMenit / 60, 4),
                 'keterangan'     => $ketOld,
                 'hint'           => 'Uraian tugas tambahan.',
                 'is_berkas'      => false,

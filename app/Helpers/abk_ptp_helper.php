@@ -718,7 +718,7 @@ if (! function_exists('getAbkPtpTemplateItems')) {
                 'kategori'     => $katA,
                 'uraian_tugas' => $uraian,
                 'satuan_hasil' => $satuan,
-                'hint'         => 'Diisi jika mengerjakan tugas pengembangan di luar kegiatan kepanitiaan rutin kantor.',
+                'hint'         => '',
                 'is_berkas'    => false,
             ];
         }
@@ -761,10 +761,10 @@ if (! function_exists('getAbkPtpTemplateItems')) {
 
         if ($timKerja === 'Tim Kerja Data dan Evaluasi') {
             $tugasTim = [
-                ['C_DE1', 'Verifikasi & validasi berkas UKKJ JF Guru', 'Berkas', 'Volume diisi jumlah berkas setahun; gunakan bantu menit/berkas untuk konversi otomatis ke jam efektif.', true],
-                ['C_DE2', 'Verifikasi & validasi berkas PPG (Pendidikan Profesi Guru)', 'Berkas', 'Volume diisi jumlah berkas setahun; gunakan bantu menit/berkas untuk konversi otomatis ke jam efektif.', true],
-                ['C_DE3', 'Verifikasi & validasi data Kualifikasi Akademik S1/D4 (SIPKA)', 'Berkas', 'Volume diisi jumlah berkas setahun; gunakan bantu menit/berkas untuk konversi otomatis ke jam efektif.', true],
-                ['C_DE4', 'Pengelolaan LMS / admin kelas & pemantauan keaktifan peserta pelatihan', 'Kelas / Kegiatan', 'Dapat diisi jumlah kelas yang diampu dalam 1 tahun beserta jam efektif per kelas.', false],
+                ['C_DE1', 'Verifikasi & validasi berkas UKKJ JF Guru', 'Berkas', 'Volume diisi jumlah berkas setahun; Norma Waktu diisi menit efektif per berkas (misal 5 atau 15 menit).', true],
+                ['C_DE2', 'Verifikasi & validasi berkas PPG (Pendidikan Profesi Guru)', 'Berkas', 'Volume diisi jumlah berkas setahun; Norma Waktu diisi menit efektif per berkas (misal 10 atau 15 menit).', true],
+                ['C_DE3', 'Verifikasi & validasi data Kualifikasi Akademik S1/D4 (SIPKA)', 'Berkas', 'Volume diisi jumlah berkas setahun; Norma Waktu diisi menit efektif per berkas (misal 5 atau 15 menit).', true],
+                ['C_DE4', 'Pengelolaan LMS / admin kelas & pemantauan keaktifan peserta pelatihan', 'Kelas / Kegiatan', 'Dapat diisi jumlah kelas yang diampu dalam 1 tahun beserta menit efektif per kelas.', false],
                 ['C_DE5', 'Pengolahan data kinerja & penyusunan laporan hasil evaluasi program', 'Laporan / Dokumen', 'Pengolahan data evaluasi penyelenggaraan & dampak program BGTK.', false],
             ];
         } elseif ($timKerja === 'Tim Kerja Kemitraan dan Publikasi') {

@@ -2,25 +2,26 @@
 <?= $this->section('content') ?>
 
 <?php
-$canEdit       = (bool) ($can_edit ?? false);
-$standarJamThn = 1250.0; // Standar Jam Kerja Efektif Tahunan ASN (BKN / PermenPANRB 1/2020)
+$canEdit         = (bool) ($can_edit ?? false);
+$standarMenitThn = 75000.0; // Standar Waktu Kerja Efektif Tahunan ASN (BKN: 75.000 Menit = 1.250 Jam / Tahun)
 
-$totalJam   = 0.0;
+$totalMenit = 0.0;
 $jmlAktif   = 0;
 $jmlSeluruh = count($rows);
 
 foreach ($rows as $r) {
     $v = (float) ($r['volume'] ?? 0);
-    $n = (float) ($r['norma_jam'] ?? 0);
+    $n = (float) ($r['norma_menit'] ?? round(((float) ($r['norma_jam'] ?? 0)) * 60, 2));
     $t = $v * $n;
-    $totalJam += $t;
+    $totalMenit += $t;
     if ($v > 0 && $n > 0) {
         $jmlAktif++;
     }
 }
 
-$indeksBeban = $totalJam / $standarJamThn;
-$persenEfek  = round(($totalJam / $standarJamThn) * 100, 1);
+$totalJamSetara = $totalMenit / 60.0;
+$indeksBeban    = $totalMenit / $standarMenitThn;
+$persenEfek     = round(($totalMenit / $standarMenitThn) * 100, 1);
 
 if ($indeksBeban <= 0) {
     $kategoriBeban = 'Belum Diisi';
@@ -220,8 +221,9 @@ $fmtAngka = static function (float $val, int $maxDec = 2): string {
     </div>
 </div>
 
-<!-- STAT CARDS RINGKASAN JAM EFEKTIF -->
-<div class="grid grid-3" style="margin-bottom:20px;">
+<?php $isReviewer = in_array((string) session()->get('role'), ['super_admin', 'admin', 'kepala'], true); ?>
+<!-- STAT CARDS RINGKASAN -->
+<div class="grid <?= $isReviewer ? 'grid-3' : 'grid-2' ?>" style="margin-bottom:20px;">
     <div class="stat-card">
         <div class="stat-icon accent"><i class="fas fa-tasks"></i></div>
         <div class="stat-text">
@@ -232,10 +234,11 @@ $fmtAngka = static function (float $val, int $maxDec = 2): string {
     <div class="stat-card">
         <div class="stat-icon info"><i class="fas fa-business-time"></i></div>
         <div class="stat-text">
-            <div class="stat-value"><span id="statTotalJam"><?= $fmtAngka($totalJam, 2) ?></span> <small style="font-size:14px;color:var(--text-muted);font-weight:500;">Jam</small></div>
-            <div class="stat-label">Total Jam Efektif (Standar: 1.250 Jam/Thn)</div>
+            <div class="stat-value"><span id="statTotalMenit"><?= $fmtAngka($totalMenit, 0) ?></span> <small style="font-size:14px;color:var(--text-muted);font-weight:500;">Menit</small></div>
+            <div class="stat-label">Total Waktu Kerja (<span id="statSetaraJam">&asymp; <?= $fmtAngka($totalJamSetara, 1) ?> Jam</span>)</div>
         </div>
     </div>
+    <?php if ($isReviewer): ?>
     <div class="stat-card">
         <div class="stat-icon <?= $warnaBeban ?>" id="statIconBeban"><i class="fas fa-chart-line"></i></div>
         <div class="stat-text">
@@ -243,20 +246,7 @@ $fmtAngka = static function (float $val, int $maxDec = 2): string {
             <div class="stat-label" id="statKategoriBeban"><?= esc($kategoriBeban) ?></div>
         </div>
     </div>
-</div>
-
-<!-- PANDUAN SINGKAT (TAMPIL SAAT MODE EDIT) -->
-<div id="abkPanduanBox" class="card-dark no-print" style="margin-bottom:20px;border-color:var(--border-accent);display:<?= $defaultEditMode ? 'block' : 'none' ?>;">
-    <div class="card-body-dark" style="padding:14px 18px;font-size:12.5px;line-height:1.6;color:var(--text-secondary);">
-        <div style="font-weight:700;color:var(--accent-light);margin-bottom:4px;">
-            <i class="fas fa-info-circle"></i> Panduan Pengisian Tabel ABK JF PTP (Jam Kerja Efektif)
-        </div>
-        <ul style="margin:0;padding-left:18px;">
-            <li><strong>Daftar Uraian Tugas Otomatis:</strong> Baris di bawah telah disesuaikan otomatis dengan jenjang <strong><?= esc($ptpProfile['jenjang']) ?></strong>, <strong><?= esc($ptpProfile['tim_kerja']) ?></strong>, serta SK Tim Pendukung Anda. Biarkan <code>Volume = 0</code> untuk butir yang tidak dikerjakan.</li>
-            <li><strong>Tugas yang Dikerjakan Mencicil / Paruh Waktu:</strong> Jika 1 tugas diselesaikan dalam rentang beberapa hari tetapi hanya disisihkan sebagian jam per hari, hitung <strong>akumulasi jam efektifnya saja</strong> — <em>bukan</em> jam kerja penuh seminggu. Contoh: dikerjakan <strong>1 minggu kerja (5 hari)</strong> @ <strong>2 jam efektif/hari</strong> &rarr; Norma Waktu = <code>5 &times; 2 = 10 jam</code> (gunakan menu <strong>&#129518; Hitung bertahap: Hari &times; Jam/hari</strong> pada kolom Norma Waktu).</li>
-            <li><strong>Acuan Jam Kerja Efektif Penuh (BKN):</strong> Hanya gunakan angka penuh bila fokus seharian penuh pada 1 tugas tersebut: <code>1 hari penuh = 5,5 jam</code>, <code>1 minggu penuh (5 hr &times; 5,5 jam) = 27,5 jam</code>, standar tahunan = <code>1.250 jam</code>. Perjalanan dinas pemantau biasa, peserta pelatihan, atau panitia teknis lapangan tidak perlu dihitung.</li>
-        </ul>
-    </div>
+    <?php endif; ?>
 </div>
 
 <!-- TABEL UTAMA ABK JF PTP -->
@@ -293,13 +283,13 @@ $fmtAngka = static function (float $val, int $maxDec = 2): string {
                                 Volume
                                 <div style="font-size:10px;font-weight:400;text-transform:none;letter-spacing:0;color:var(--text-muted);margin-top:2px;">(Berapa kali / berkas dlm 1 thn)</div>
                             </th>
-                            <th style="width:195px;text-align:center;">
+                            <th style="width:205px;text-align:center;">
                                 Norma Waktu
-                                <div style="font-size:10px;font-weight:400;text-transform:none;letter-spacing:0;color:var(--text-muted);margin-top:2px;">(Jam efektif per 1x pengerjaan)</div>
+                                <div style="font-size:10px;font-weight:400;text-transform:none;letter-spacing:0;color:var(--text-muted);margin-top:2px;">(Menit efektif per 1x pengerjaan)</div>
                             </th>
-                            <th style="width:140px;text-align:center;">
+                            <th style="width:145px;text-align:center;">
                                 Total
-                                <div style="font-size:10px;font-weight:400;text-transform:none;letter-spacing:0;color:var(--text-muted);margin-top:2px;">(Jam Efektif)</div>
+                                <div style="font-size:10px;font-weight:400;text-transform:none;letter-spacing:0;color:var(--text-muted);margin-top:2px;">(Menit Efektif)</div>
                             </th>
                             <th class="only-edit no-print" style="width:54px;text-align:center;"></th>
                         </tr>
@@ -311,7 +301,7 @@ $fmtAngka = static function (float $val, int $maxDec = 2): string {
                     foreach ($rows as $idx => $r):
                         $noUrut++;
                         $vol      = (float) ($r['volume'] ?? 0);
-                        $norma    = (float) ($r['norma_jam'] ?? 0);
+                        $norma    = (float) ($r['norma_menit'] ?? round(((float) ($r['norma_jam'] ?? 0)) * 60, 2));
                         $totRow   = $vol * $norma;
                         $isZero   = ($vol <= 0 || $norma <= 0);
                         $kat      = (string) ($r['kategori_tugas'] ?? 'Lainnya');
@@ -354,7 +344,7 @@ $fmtAngka = static function (float $val, int $maxDec = 2): string {
                                     <input type="text" name="items[<?= $idx ?>][keterangan]" value="<?= esc($r['keterangan'] ?? '') ?>"
                                            class="form-control-dark js-input-ket" style="font-size:12px;padding:5px 9px;"
                                            oninput="syncRowViewText(this.closest('tr'))"
-                                           placeholder="Catatan rincian kegiatan / perhitungan (misal: 5 hari × 2 jam/hari)...">
+                                           placeholder="Catatan rincian kegiatan / perhitungan (misal: 5 hari × 60 menit/hari)...">
                                 </div>
                             </td>
 
@@ -381,49 +371,51 @@ $fmtAngka = static function (float $val, int $maxDec = 2): string {
                                             <option value="4">4x setahun (Triwulan)</option>
                                             <option value="12">12x setahun (Bulanan)</option>
                                             <option value="48">48x setahun (Mingguan)</option>
+                                            <option value="235">235x setahun (Setiap hari kerja)</option>
                                         <?php endif; ?>
                                     </select>
                                 </div>
                             </td>
 
-                            <!-- KOLOM NORMA WAKTU (JAM EFEKTIF) -->
+                            <!-- KOLOM NORMA WAKTU (MENIT EFEKTIF) -->
                             <td style="text-align:center;">
                                 <div class="only-view" style="font-weight:600;color:var(--text-primary);font-size:13.5px;">
-                                    <span class="js-view-norma"><?= $fmtAngka($norma, 2) ?></span> <span style="font-size:11.5px;font-weight:400;color:var(--text-muted);">Jam</span>
-                                    <?php if ($norma > 0 && $norma < 1): ?>
-                                        <div style="font-size:11px;font-weight:400;color:var(--text-muted);">(±<?= round($norma * 60) ?> menit)</div>
-                                    <?php endif; ?>
+                                    <span class="js-view-norma"><?= $fmtAngka($norma, 0) ?></span> <span style="font-size:11.5px;font-weight:400;color:var(--text-muted);">Menit</span>
+                                    <div class="js-view-norma-jam" style="font-size:11px;font-weight:400;color:var(--text-muted);<?= $norma >= 60 ? '' : 'display:none;' ?>">(&asymp; <?= $fmtAngka($norma / 60, 1) ?> jam)</div>
                                 </div>
                                 <div class="only-edit">
-                                    <input type="number" name="items[<?= $idx ?>][norma_jam]" value="<?= $norma > 0 ? esc((string) round($norma, 4)) : '0' ?>"
+                                    <input type="number" name="items[<?= $idx ?>][norma_menit]" value="<?= $norma > 0 ? esc((string) round($norma, 2)) : '0' ?>"
                                            min="0" step="any" class="form-control-dark abk-input-num js-input-norma" oninput="recalcAbkTable()">
                                     <select class="form-control-dark abk-preset-sel" onchange="applyPreset(this, '.js-input-norma')">
-                                        <option value="">Bantu konversi jam...</option>
-                                        <option value="__CALC__">&#129518; Hitung bertahap (Hari &times; Jam/hr)...</option>
+                                        <option value="">Bantu isi menit...</option>
+                                        <option value="__CALC__">&#129518; Hitung bertahap (Hari &times; Menit/Hari)...</option>
                                         <option value="0">0 — Tidak ada</option>
                                         <?php if ($isBerkas): ?>
-                                            <option value="0.0833">5 menit/berkas (0,0833 jam)</option>
-                                            <option value="0.1667">10 menit/berkas (0,1667 jam)</option>
-                                            <option value="0.25">15 menit/berkas (0,25 jam)</option>
-                                            <option value="0.5">30 menit/berkas (0,5 jam)</option>
+                                            <option value="2">2 menit / berkas</option>
+                                            <option value="5">5 menit / berkas</option>
+                                            <option value="10">10 menit / berkas</option>
+                                            <option value="15">15 menit / berkas</option>
+                                            <option value="30">30 menit / berkas</option>
                                         <?php else: ?>
-                                            <option value="0.25">15 menit (0,25 jam)</option>
-                                            <option value="0.5">30 menit (0,5 jam)</option>
-                                            <option value="1">1 jam efektif</option>
-                                            <option value="2">2 jam efektif</option>
-                                            <option value="3.5">Setengah hari (3,5 jam)</option>
-                                            <option value="5.5">1 hari penuh @5,5j (5,5 jam)</option>
-                                            <option value="11">2 hari penuh @5,5j (11 jam)</option>
-                                            <option value="16.5">3 hari penuh @5,5j (16,5 jam)</option>
-                                            <option value="27.5">1 minggu penuh @5,5j/hr (27,5 jam)</option>
+                                            <option value="5">5 menit</option>
+                                            <option value="10">10 menit</option>
+                                            <option value="15">15 menit</option>
+                                            <option value="30">30 menit</option>
+                                            <option value="60">60 menit (1 jam)</option>
+                                            <option value="120">120 menit (2 jam)</option>
+                                            <option value="180">180 menit (3 jam)</option>
+                                            <option value="330">330 menit (1 hari penuh @5,5j)</option>
+                                            <option value="660">660 menit (2 hari penuh)</option>
+                                            <option value="990">990 menit (3 hari penuh)</option>
+                                            <option value="1650">1.650 menit (1 minggu penuh)</option>
                                         <?php endif; ?>
                                     </select>
                                 </div>
                             </td>
 
-                            <!-- KOLOM TOTAL (JAM EFEKTIF) -->
+                            <!-- KOLOM TOTAL (MENIT EFEKTIF) -->
                             <td class="abk-total-cell js-col-total">
-                                <?= $fmtAngka($totRow, 2) ?>
+                                <?= $fmtAngka($totRow, 0) ?>
                             </td>
 
                             <!-- KOLOM HAPUS (KHUSUS BARIS TAMBAHAN DI MODE EDIT) -->
@@ -440,10 +432,11 @@ $fmtAngka = static function (float $val, int $maxDec = 2): string {
                     <tfoot>
                         <tr style="background:var(--bg-secondary);border-top:2px solid var(--accent);">
                             <td colspan="4" style="padding:14px 16px;text-align:right;font-weight:700;color:var(--text-primary);font-size:13.5px;">
-                                TOTAL BEBAN KERJA (JAM EFEKTIF / TAHUN)
+                                TOTAL BEBAN KERJA (MENIT EFEKTIF / TAHUN)
                             </td>
                             <td style="padding:14px 16px;text-align:center;font-weight:800;color:var(--accent-light);font-size:16px;white-space:nowrap;">
-                                <span id="tfootTotalJam"><?= $fmtAngka($totalJam, 2) ?></span> Jam
+                                <span id="tfootTotalMenit"><?= $fmtAngka($totalMenit, 0) ?></span> Menit
+                                <div style="font-size:11px;font-weight:500;color:var(--text-muted);margin-top:2px;" id="tfootSetaraJam">(&asymp; <?= $fmtAngka($totalJamSetara, 1) ?> Jam)</div>
                             </td>
                             <td class="only-edit no-print"></td>
                         </tr>
@@ -463,8 +456,7 @@ $fmtAngka = static function (float $val, int $maxDec = 2): string {
         <?php if ($canEdit): ?>
         <div class="abk-sticky-save only-edit no-print">
             <div style="font-size:13px;color:var(--text-secondary);">
-                Total sementara: <strong style="color:var(--accent-light);font-size:15px;" id="stickyTotalJam"><?= $fmtAngka($totalJam, 2) ?> Jam Efektif</strong>
-                <span style="color:var(--text-muted);margin-left:6px;">(Standar BKN: 1.250 Jam/Tahun)</span>
+                Total sementara: <strong style="color:var(--accent-light);font-size:15px;" id="stickyTotalMenit"><?= $fmtAngka($totalMenit, 0) ?> Menit Efektif</strong>
             </div>
             <div style="display:flex;gap:8px;">
                 <button type="button" class="btn-warning-dark" onclick="toggleAbkEditMode()">
@@ -535,8 +527,8 @@ $fmtAngka = static function (float $val, int $maxDec = 2): string {
                         <input type="number" id="newRowVol" class="form-control-dark" min="0" step="any" value="1">
                     </div>
                     <div class="col-md-4 form-group">
-                        <label class="form-label-dark">Norma Waktu (Jam Efektif)</label>
-                        <input type="number" id="newRowNorma" class="form-control-dark" min="0" step="any" value="2">
+                        <label class="form-label-dark">Norma Waktu (Menit Efektif)</label>
+                        <input type="number" id="newRowNorma" class="form-control-dark" min="0" step="any" value="60">
                     </div>
                     <div class="col-md-4 form-group">
                         <label class="form-label-dark">Catatan (Opsional)</label>
@@ -552,12 +544,12 @@ $fmtAngka = static function (float $val, int $maxDec = 2): string {
     </div>
 </div>
 
-<!-- MODAL KALKULATOR NORMA WAKTU BERTAHAP (HARI × JAM EFEKTIF/HARI) -->
+<!-- MODAL KALKULATOR NORMA WAKTU BERTAHAP (HARI × MENIT EFEKTIF/HARI) -->
 <div class="modal fade" id="modalKalkulatorNorma" tabindex="-1" role="dialog" aria-hidden="true">
     <div class="modal-dialog" role="document">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title"><i class="fas fa-calculator" style="color:var(--accent);margin-right:8px;"></i>Hitung Norma Waktu Bertahap</h5>
+                <h5 class="modal-title"><i class="fas fa-calculator" style="color:var(--accent);margin-right:8px;"></i>Hitung Norma Waktu Bertahap (Menit)</h5>
                 <button type="button" class="close" data-dismiss="modal"><span>&times;</span></button>
             </div>
             <div class="modal-body">
@@ -582,21 +574,28 @@ $fmtAngka = static function (float $val, int $maxDec = 2): string {
                 <div class="form-group">
                     <label class="form-label-dark">2. Rata-rata waktu efektif yang disisihkan per hari untuk tugas ini?</label>
                     <div style="display:flex;gap:8px;align-items:center;">
-                        <input type="number" id="calcDurasiHarian" class="form-control-dark" min="0.1" step="any" value="2" oninput="updatePreviewKalkulator()" style="max-width:130px;font-weight:700;">
+                        <input type="number" id="calcDurasiHarian" class="form-control-dark" min="1" step="any" value="60" oninput="updatePreviewKalkulator()" style="max-width:130px;font-weight:700;">
                         <select id="calcSatuanHarian" class="form-control-dark" onchange="updatePreviewKalkulator()" style="max-width:170px;">
+                            <option value="menit" selected>Menit efektif / hari</option>
                             <option value="jam">Jam efektif / hari</option>
-                            <option value="menit">Menit / hari</option>
                         </select>
                     </div>
+                    <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:7px;">
+                        <button type="button" class="abk-filter-btn" style="padding:3px 9px;font-size:11px;" onclick="setCalcMenitHarian(15)">15 menit</button>
+                        <button type="button" class="abk-filter-btn" style="padding:3px 9px;font-size:11px;" onclick="setCalcMenitHarian(30)">30 menit</button>
+                        <button type="button" class="abk-filter-btn" style="padding:3px 9px;font-size:11px;" onclick="setCalcMenitHarian(60)">60 menit (1 jam)</button>
+                        <button type="button" class="abk-filter-btn" style="padding:3px 9px;font-size:11px;" onclick="setCalcMenitHarian(120)">120 menit (2 jam)</button>
+                        <button type="button" class="abk-filter-btn" style="padding:3px 9px;font-size:11px;" onclick="setCalcMenitHarian(180)">180 menit (3 jam)</button>
+                    </div>
                     <div style="font-size:11.5px;color:var(--text-muted);margin-top:5px;">
-                        Catatan: 1 hari kerja penuh BKN = <code>5,5 jam efektif</code>. Isi sesuai jam yang benar-benar disisihkan (misal <code>2</code> jam/hari).
+                        Isi sesuai rata-rata waktu murni yang benar-benar disisihkan per hari untuk menyelesaikan tugas ini.
                     </div>
                 </div>
 
                 <div style="margin-top:14px;padding:12px 14px;border-radius:var(--radius-sm);background:rgba(99,102,241,0.10);border:1px solid var(--border-accent);">
                     <div style="font-size:11.5px;color:var(--text-muted);">Hasil Norma Waktu (per 1x pengerjaan):</div>
-                    <div style="font-size:18px;font-weight:800;color:var(--accent-light);margin-top:2px;" id="calcHasilTeks">10 Jam Efektif</div>
-                    <div style="font-size:12px;color:var(--text-secondary);margin-top:2px;" id="calcRumusTeks">5 hari kerja &times; 2 jam efektif/hari = 10 jam</div>
+                    <div style="font-size:18px;font-weight:800;color:var(--accent-light);margin-top:2px;" id="calcHasilTeks">300 Menit Efektif</div>
+                    <div style="font-size:12px;color:var(--text-secondary);margin-top:2px;" id="calcRumusTeks">5 hari kerja &times; 60 menit/hari = 300 menit</div>
                 </div>
 
                 <div style="margin-top:12px;">
@@ -619,8 +618,8 @@ $fmtAngka = static function (float $val, int $maxDec = 2): string {
 
 <?= $this->section('scripts') ?>
 <script>
-const STANDAR_JAM_TAHUN = 1250;
-const EXTRA_TEMPLATES   = <?= json_encode($extraTemplates ?? [], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
+const STANDAR_MENIT_TAHUN = 75000;
+const EXTRA_TEMPLATES     = <?= json_encode($extraTemplates ?? [], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
 let nextRowIndex        = <?= count($rows) + 10 ?>;
 let currentViewFilter   = '<?= ($hasSavedData && $jmlAktif > 0) ? 'aktif' : 'semua' ?>';
 
@@ -686,35 +685,42 @@ function setCalcHari(hari) {
     updatePreviewKalkulator();
 }
 
+function setCalcMenitHarian(menit) {
+    document.getElementById('calcSatuanHarian').value = 'menit';
+    document.getElementById('calcDurasiHarian').value = menit;
+    updatePreviewKalkulator();
+}
+
 function hitungNilaiKalkulator() {
     const hari   = Math.max(0, parseFloat(document.getElementById('calcJmlHari').value) || 0);
     const durasi = Math.max(0, parseFloat(document.getElementById('calcDurasiHarian').value) || 0);
     const satuan = document.getElementById('calcSatuanHarian').value;
-    const jamPerHari = satuan === 'menit' ? (durasi / 60) : durasi;
-    const totalJam   = Math.round((hari * jamPerHari) * 10000) / 10000;
-    const labelDur   = satuan === 'menit'
+    const menitPerHari = satuan === 'menit' ? durasi : (durasi * 60);
+    const totalMenit   = Math.round((hari * menitPerHari) * 100) / 100;
+    const labelDur     = satuan === 'menit'
         ? `${fmtIdNumber(durasi, 0)} menit/hari`
         : `${fmtIdNumber(durasi, 2)} jam efektif/hari`;
-    const rumus = `${fmtIdNumber(hari, 2)} hari kerja × ${labelDur} = ${fmtIdNumber(totalJam, 2)} jam`;
-    return { totalJam, rumus };
+    const rumus = `${fmtIdNumber(hari, 2)} hari kerja × ${labelDur} = ${fmtIdNumber(totalMenit, 0)} menit`;
+    return { totalMenit, rumus };
 }
 
 function updatePreviewKalkulator() {
-    const { totalJam, rumus } = hitungNilaiKalkulator();
-    document.getElementById('calcHasilTeks').textContent = fmtIdNumber(totalJam, 2) + ' Jam Efektif';
+    const { totalMenit, rumus } = hitungNilaiKalkulator();
+    const jamSetara = totalMenit / 60;
+    document.getElementById('calcHasilTeks').textContent = fmtIdNumber(totalMenit, 0) + ' Menit Efektif (≈ ' + fmtIdNumber(jamSetara, 1) + ' Jam)';
     document.getElementById('calcRumusTeks').textContent = rumus;
 }
 
 function terapkanKalkulatorNorma() {
     if (!activeCalcRow) return;
-    const { totalJam, rumus } = hitungNilaiKalkulator();
+    const { totalMenit, rumus } = hitungNilaiKalkulator();
     const normaInp = activeCalcRow.querySelector('.js-input-norma');
     if (normaInp) {
-        normaInp.value = totalJam;
+        normaInp.value = totalMenit;
     }
 
     const volInp = activeCalcRow.querySelector('.js-input-vol');
-    if (volInp && (parseFloat(volInp.value) || 0) <= 0 && totalJam > 0) {
+    if (volInp && (parseFloat(volInp.value) || 0) <= 0 && totalMenit > 0) {
         volInp.value = 1;
     }
 
@@ -736,50 +742,66 @@ function terapkanKalkulatorNorma() {
 }
 
 function recalcAbkTable() {
-    let totalJam = 0;
-    let aktifCnt = 0;
+    let totalMenit = 0;
+    let aktifCnt   = 0;
     const itemRows = document.querySelectorAll('#tbodyAbkPtp tr.abk-item-row');
 
     itemRows.forEach(tr => {
-        const volEl     = tr.querySelector('.js-input-vol');
-        const normaEl   = tr.querySelector('.js-input-norma');
-        const totEl     = tr.querySelector('.js-col-total');
-        const viewVol   = tr.querySelector('.js-view-vol');
-        const viewNorma = tr.querySelector('.js-view-norma');
+        const volEl        = tr.querySelector('.js-input-vol');
+        const normaEl      = tr.querySelector('.js-input-norma');
+        const totEl        = tr.querySelector('.js-col-total');
+        const viewVol      = tr.querySelector('.js-view-vol');
+        const viewNorma    = tr.querySelector('.js-view-norma');
+        const viewNormaJam = tr.querySelector('.js-view-norma-jam');
 
         const v = volEl ? (parseFloat(volEl.value) || 0) : 0;
         const n = normaEl ? (parseFloat(normaEl.value) || 0) : 0;
         const t = Math.max(0, v * n);
 
-        totalJam += t;
+        totalMenit += t;
         const isActive = (v > 0 && n > 0);
         if (isActive) aktifCnt++;
 
         tr.dataset.active = isActive ? '1' : '0';
         tr.classList.toggle('abk-zero-row', !isActive);
-        if (totEl) totEl.textContent = fmtIdNumber(t, 2);
+        if (totEl) totEl.textContent = fmtIdNumber(t, 0);
         if (viewVol) viewVol.textContent = fmtIdNumber(v, 2);
-        if (viewNorma) viewNorma.textContent = fmtIdNumber(n, 2);
+        if (viewNorma) viewNorma.textContent = fmtIdNumber(n, 0);
+        if (viewNormaJam) {
+            if (n >= 60) {
+                viewNormaJam.textContent = '(≈ ' + fmtIdNumber(n / 60, 1) + ' jam)';
+                viewNormaJam.style.display = '';
+            } else {
+                viewNormaJam.style.display = 'none';
+            }
+        }
     });
 
-    const indeks = totalJam / STANDAR_JAM_TAHUN;
-    const persen = (totalJam / STANDAR_JAM_TAHUN) * 100;
+    const totalJamSetara = totalMenit / 60;
+    const indeks = totalMenit / STANDAR_MENIT_TAHUN;
+    const persen = (totalMenit / STANDAR_MENIT_TAHUN) * 100;
 
-    document.getElementById('statJmlAktif').textContent = aktifCnt;
-    document.getElementById('statJmlTotal').textContent = itemRows.length;
-    document.getElementById('statTotalJam').textContent = fmtIdNumber(totalJam, 2);
-    document.getElementById('statIndeks').textContent   = indeks.toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    document.getElementById('statPersen').textContent   = fmtIdNumber(persen, 1);
+    document.getElementById('statJmlAktif').textContent   = aktifCnt;
+    document.getElementById('statJmlTotal').textContent   = itemRows.length;
+    document.getElementById('statTotalMenit').textContent = fmtIdNumber(totalMenit, 0);
+    document.getElementById('statSetaraJam').textContent  = '≈ ' + fmtIdNumber(totalJamSetara, 1) + ' Jam';
+
+    const elIndeks = document.getElementById('statIndeks');
+    const elPersen = document.getElementById('statPersen');
+    if (elIndeks) elIndeks.textContent = indeks.toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    if (elPersen) elPersen.textContent = fmtIdNumber(persen, 1);
 
     const lblCountAktif = document.getElementById('lblCountAktif');
     const lblCountSemua = document.getElementById('lblCountSemua');
     if (lblCountAktif) lblCountAktif.textContent = aktifCnt;
     if (lblCountSemua) lblCountSemua.textContent = itemRows.length;
 
-    const tfootEl  = document.getElementById('tfootTotalJam');
-    const stickyEl = document.getElementById('stickyTotalJam');
-    if (tfootEl) tfootEl.textContent   = fmtIdNumber(totalJam, 2);
-    if (stickyEl) stickyEl.textContent = fmtIdNumber(totalJam, 2) + ' Jam Efektif';
+    const tfootEl      = document.getElementById('tfootTotalMenit');
+    const tfootJamEl   = document.getElementById('tfootSetaraJam');
+    const stickyEl     = document.getElementById('stickyTotalMenit');
+    if (tfootEl) tfootEl.textContent       = fmtIdNumber(totalMenit, 0);
+    if (tfootJamEl) tfootJamEl.textContent = '(≈ ' + fmtIdNumber(totalJamSetara, 1) + ' Jam)';
+    if (stickyEl) stickyEl.textContent     = fmtIdNumber(totalMenit, 0) + ' Menit Efektif (≈ ' + fmtIdNumber(totalJamSetara, 1) + ' Jam)';
 
     const katEl  = document.getElementById('statKategoriBeban');
     const iconEl = document.getElementById('statIconBeban');
@@ -843,14 +865,12 @@ function setAbkFilter(mode) {
 
 function toggleAbkEditMode() {
     const container = document.getElementById('abkContainer');
-    const panduan   = document.getElementById('abkPanduanBox');
     const btnLbl    = document.getElementById('lblToggleModeAbk');
     const btnIcon   = document.querySelector('#btnToggleModeAbk i');
 
     const nowEdit = container.classList.toggle('abk-mode-edit');
     container.classList.toggle('abk-mode-view', !nowEdit);
 
-    if (panduan) panduan.style.display = nowEdit ? 'block' : 'none';
     if (btnLbl) btnLbl.textContent = nowEdit ? 'Lihat Mode Hasil' : 'Isi / Edit Tabel ABK';
     if (btnIcon) btnIcon.className = nowEdit ? 'fas fa-eye' : 'fas fa-edit';
 
@@ -940,26 +960,31 @@ function tambahkanBarisKeTabel() {
                     <option value="4">4x setahun (Triwulan)</option>
                     <option value="12">12x setahun (Bulanan)</option>
                     <option value="48">48x setahun (Mingguan)</option>
+                    <option value="235">235x setahun (Setiap hari kerja)</option>
                 </select>
             </div>
         </td>
         <td style="text-align:center;">
-            <div class="only-view" style="font-weight:600;color:var(--text-primary);font-size:13.5px;"><span class="js-view-norma">${fmtIdNumber(norma, 2)}</span> <span style="font-size:11.5px;font-weight:400;color:var(--text-muted);">Jam</span></div>
+            <div class="only-view" style="font-weight:600;color:var(--text-primary);font-size:13.5px;">
+                <span class="js-view-norma">${fmtIdNumber(norma, 0)}</span> <span style="font-size:11.5px;font-weight:400;color:var(--text-muted);">Menit</span>
+                <div class="js-view-norma-jam" style="font-size:11px;font-weight:400;color:var(--text-muted);${norma >= 60 ? '' : 'display:none;'}">(≈ ${fmtIdNumber(norma / 60, 1)} jam)</div>
+            </div>
             <div class="only-edit">
-                <input type="number" name="items[${idx}][norma_jam]" value="${norma}" min="0" step="any" class="form-control-dark abk-input-num js-input-norma" oninput="recalcAbkTable()">
+                <input type="number" name="items[${idx}][norma_menit]" value="${norma}" min="0" step="any" class="form-control-dark abk-input-num js-input-norma" oninput="recalcAbkTable()">
                 <select class="form-control-dark abk-preset-sel" onchange="applyPreset(this, '.js-input-norma')">
-                    <option value="">Bantu konversi jam...</option>
-                    <option value="__CALC__">&#129518; Hitung bertahap (Hari &times; Jam/hr)...</option>
-                    <option value="0.5">30 menit (0,5 jam)</option>
-                    <option value="1">1 jam efektif</option>
-                    <option value="2">2 jam efektif</option>
-                    <option value="3.5">Setengah hari (3,5 jam)</option>
-                    <option value="5.5">1 hari penuh @5,5j (5,5 jam)</option>
-                    <option value="27.5">1 minggu penuh @5,5j/hr (27,5 jam)</option>
+                    <option value="">Bantu isi menit...</option>
+                    <option value="__CALC__">&#129518; Hitung bertahap (Hari &times; Menit/Hari)...</option>
+                    <option value="5">5 menit</option>
+                    <option value="15">15 menit</option>
+                    <option value="30">30 menit</option>
+                    <option value="60">60 menit (1 jam)</option>
+                    <option value="120">120 menit (2 jam)</option>
+                    <option value="330">330 menit (1 hari penuh @5,5j)</option>
+                    <option value="1650">1.650 menit (1 minggu penuh)</option>
                 </select>
             </div>
         </td>
-        <td class="abk-total-cell js-col-total">${fmtIdNumber(vol * norma, 2)}</td>
+        <td class="abk-total-cell js-col-total">${fmtIdNumber(vol * norma, 0)}</td>
         <td class="only-edit no-print" style="text-align:center;">
             <button type="button" class="btn-danger-dark btn-sm-custom" onclick="hapusBarisAbk(this)" title="Hapus baris tambahan ini"><i class="fas fa-trash"></i></button>
         </td>
