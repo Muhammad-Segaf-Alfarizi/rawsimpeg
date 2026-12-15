@@ -26,18 +26,60 @@ class Penugasan extends BaseController
         $this->kegiatanModel->ensureSchema();
     }
 
+    /**
+     * Tentukan tahun aktif dari parameter `?tahun=YYYY` (default tahun berjalan)
+     * beserta daftar tahun yang sudah berjalan untuk tombol pemilih tahun.
+     *
+     * @return array{tahunAktif: int, availableYears: int[]}
+     */
+    private function resolveTahunFilter(): array
+    {
+        $availableYears = $this->kegiatanModel->getAvailableYears();
+        $currentYear    = (int) date('Y');
+        $raw            = trim((string) $this->request->getGet('tahun'));
+
+        if ($raw !== '' && ctype_digit($raw)) {
+            $parsed = (int) $raw;
+            if ($parsed >= 2000 && $parsed <= 2100) {
+                if (! in_array($parsed, $availableYears, true)) {
+                    $availableYears[] = $parsed;
+                    sort($availableYears);
+                }
+
+                return [
+                    'tahunAktif'     => $parsed,
+                    'availableYears' => $availableYears,
+                ];
+            }
+        }
+
+        if (! in_array($currentYear, $availableYears, true)) {
+            $availableYears[] = $currentYear;
+            sort($availableYears);
+        }
+
+        return [
+            'tahunAktif'     => $currentYear,
+            'availableYears' => $availableYears,
+        ];
+    }
+
     // ─── 1. HALAMAN KODE DAN SDM (/kegiatan) ────────────────────────────────────
     public function index()
     {
-        $role         = (string) session()->get('role');
-        $kegiatanList = $this->kegiatanModel->getAllWithPenugasan();
+        $role = (string) session()->get('role');
+        ['tahunAktif' => $tahunAktif, 'availableYears' => $availableYears] = $this->resolveTahunFilter();
+
+        $kegiatanList = $this->kegiatanModel->getAllWithPenugasan($tahunAktif);
         $pegawaiList  = $this->pegawaiModel->orderBy('COALESCE(no_urut_rekap, 9999)', 'ASC', false)->orderBy('id', 'ASC')->findAll();
-        $cutiList     = $this->riwayatModel->getDaftarCuti();
+        $cutiList     = $this->riwayatModel->getDaftarCuti(null, null, $tahunAktif);
 
         return view('penugasan/kode_sdm', [
-            'page_title'      => 'Kode dan SDM Kegiatan BGTK 2026',
+            'page_title'      => 'Kode dan SDM Kegiatan BGTK ' . $tahunAktif,
             'title_icon'      => 'fas fa-clipboard-list',
             'active_tab'      => 'kode_sdm',
+            'tahunAktif'      => $tahunAktif,
+            'availableYears'  => $availableYears,
             'kegiatanList'    => $kegiatanList,
             'pegawaiList'     => $pegawaiList,
             'cutiList'        => $cutiList,
@@ -54,6 +96,7 @@ class Penugasan extends BaseController
     public function jadwal()
     {
         $role        = (string) session()->get('role');
+        ['tahunAktif' => $tahunAktif, 'availableYears' => $availableYears] = $this->resolveTahunFilter();
         $bulanParam  = $this->request->getGet('bulan');
         $nipFilter   = trim((string) $this->request->getGet('nip'));
         $kodeFilter  = trim((string) $this->request->getGet('kode'));
@@ -63,15 +106,17 @@ class Penugasan extends BaseController
             : null;
 
         $this->kegiatanModel->syncAutoDoneStatuses();
-        $jadwalData   = $this->penugasanModel->getJadwalMatriks($bulanFilter, $nipFilter ?: null, $kodeFilter ?: null);
-        $kegiatanList = $this->kegiatanModel->orderBy('CAST(kode_kegiatan AS UNSIGNED)', 'ASC')->findAll();
+        $jadwalData   = $this->penugasanModel->getJadwalMatriks($bulanFilter, $nipFilter ?: null, $kodeFilter ?: null, $tahunAktif);
+        $kegiatanList = $this->kegiatanModel->where('tahun', $tahunAktif)->orderBy('CAST(kode_kegiatan AS UNSIGNED)', 'ASC')->findAll();
         $pegawaiAll   = $this->pegawaiModel->orderBy('COALESCE(no_urut_rekap, 9999)', 'ASC', false)->orderBy('id', 'ASC')->findAll();
-        $cutiList     = $this->riwayatModel->getDaftarCuti();
+        $cutiList     = $this->riwayatModel->getDaftarCuti(null, null, $tahunAktif);
 
         return view('penugasan/jadwal', [
-            'page_title'       => 'Matriks Jadwal Penugasan SDM 2026',
+            'page_title'       => 'Matriks Jadwal Penugasan SDM ' . $tahunAktif,
             'title_icon'       => 'fas fa-calendar-check',
             'active_tab'       => 'jadwal',
+            'tahunAktif'       => $tahunAktif,
+            'availableYears'   => $availableYears,
             'jadwalData'       => $jadwalData,
             'kegiatanList'     => $kegiatanList,
             'pegawaiAll'       => $pegawaiAll,
@@ -90,28 +135,33 @@ class Penugasan extends BaseController
     // ─── 3. HALAMAN REKAP PENUGASAN 4-LEVEL HEADER (/rekap-penugasan) ───────────
     public function rekap()
     {
-        $role         = (string) session()->get('role');
+        $role = (string) session()->get('role');
+        ['tahunAktif' => $tahunAktif, 'availableYears' => $availableYears] = $this->resolveTahunFilter();
+
         $this->kegiatanModel->syncAutoDoneStatuses();
-        $matriks      = $this->penugasanModel->getMatriksRekap();
-        $kegiatanList = $this->kegiatanModel->orderBy('CAST(kode_kegiatan AS UNSIGNED)', 'ASC')->findAll();
-        $cutiList     = $this->riwayatModel->getDaftarCuti();
+        $matriks      = $this->penugasanModel->getMatriksRekap($tahunAktif);
+        $kegiatanList = $this->kegiatanModel->where('tahun', $tahunAktif)->orderBy('CAST(kode_kegiatan AS UNSIGNED)', 'ASC')->findAll();
+        $cutiList     = $this->riwayatModel->getDaftarCuti(null, null, $tahunAktif);
 
         return view('penugasan/rekap', [
-            'page_title'   => 'Rekapitulasi Penugasan SDM BGTK 2026',
-            'title_icon'   => 'fas fa-chart-bar',
-            'active_tab'   => 'rekap',
-            'matriks'      => $matriks,
-            'kegiatanList' => $kegiatanList,
-            'cutiList'     => $cutiList,
-            'kabKotaMap'   => getAllKabKota(),
-            'role'         => $role,
-            'back_url'     => $this->getDashboardUrl($role),
+            'page_title'     => 'Rekapitulasi Penugasan SDM BGTK ' . $tahunAktif,
+            'title_icon'     => 'fas fa-chart-bar',
+            'active_tab'     => 'rekap',
+            'tahunAktif'     => $tahunAktif,
+            'availableYears' => $availableYears,
+            'matriks'        => $matriks,
+            'kegiatanList'   => $kegiatanList,
+            'cutiList'       => $cutiList,
+            'kabKotaMap'     => getAllKabKota(),
+            'role'           => $role,
+            'back_url'       => $this->getDashboardUrl($role),
         ]);
     }
 
     // ─── CRUD MASTER KEGIATAN ───────────────────────────────────────────────────
     public function simpan()
     {
+        $tahunPost   = (int) $this->request->getPost('tahun');
         $kode        = trim((string) $this->request->getPost('kode_kegiatan'));
         $nama        = trim((string) $this->request->getPost('nama_kegiatan'));
         $timKerja    = trim((string) $this->request->getPost('tim_kerja')) ?: 'Tim Kerja 1 : Peningkatan Kompetensi';
@@ -123,6 +173,10 @@ class Penugasan extends BaseController
         $tempat      = trim((string) $this->request->getPost('tempat_lokus'));
         $status      = trim((string) $this->request->getPost('status_kegiatan')) ?: 'TERJADWAL';
         $catatanKet  = trim((string) $this->request->getPost('catatan_ket')) ?: $status;
+
+        $tahun = ($tahunPost >= 2000 && $tahunPost <= 2100)
+            ? $tahunPost
+            : (($tglMulai && strtotime($tglMulai)) ? (int) date('Y', strtotime($tglMulai)) : (int) date('Y'));
 
         $endDate = $tglSelesai ?: $tglMulai;
         if ($endDate && $endDate !== '0000-00-00' && $endDate < date('Y-m-d')) {
@@ -136,9 +190,12 @@ class Penugasan extends BaseController
             return redirect()->back()->with('error', 'Kode Kegiatan dan Nama Kegiatan wajib diisi.');
         }
 
-        $existing = $this->kegiatanModel->where('kode_kegiatan', $kode)->first();
+        $existing = $this->kegiatanModel
+            ->where('tahun', $tahun)
+            ->where('kode_kegiatan', $kode)
+            ->first();
         if ($existing) {
-            return redirect()->back()->with('error', "Kode Kegiatan {$kode} sudah terdaftar.");
+            return redirect()->back()->with('error', "Kode Kegiatan {$kode} untuk tahun {$tahun} sudah terdaftar.");
         }
 
         $sptRes = $this->processSptUpload($kode, $nama);
@@ -147,6 +204,7 @@ class Penugasan extends BaseController
         }
 
         $this->kegiatanModel->insert([
+            'tahun'                => $tahun,
             'kode_kegiatan'        => $kode,
             'nama_kegiatan'        => $nama,
             'tim_kerja'            => $timKerja,
@@ -161,17 +219,18 @@ class Penugasan extends BaseController
             'file_spt'             => $sptRes['url'],
         ]);
 
-        $msg = "Kegiatan Kode {$kode} ({$nama}) berhasil ditambahkan.";
+        $msg = "Kegiatan Kode {$kode} ({$nama}) tahun {$tahun} berhasil ditambahkan.";
         if ($sptRes['uploaded']) {
             $msg .= ' File SPT berhasil diunggah ke folder SPT Kegiatan di Google Drive.';
         }
 
-        return redirect()->to(base_url('kegiatan'))->with('success', $msg);
+        return redirect()->to(base_url('kegiatan?tahun=' . $tahun))->with('success', $msg);
     }
 
     public function update()
     {
         $idKegiatan   = (int) $this->request->getPost('id_kegiatan');
+        $tahunPost    = (int) $this->request->getPost('tahun');
         $kode         = trim((string) $this->request->getPost('kode_kegiatan'));
         $nama         = trim((string) $this->request->getPost('nama_kegiatan'));
         $timKerja     = trim((string) $this->request->getPost('tim_kerja')) ?: 'Tim Kerja 1 : Peningkatan Kompetensi';
@@ -203,12 +262,17 @@ class Penugasan extends BaseController
             return redirect()->back()->with('error', 'Data kegiatan tidak ditemukan.');
         }
 
+        $tahun = ($tahunPost >= 2000 && $tahunPost <= 2100)
+            ? $tahunPost
+            : (int) ($oldKeg['tahun'] ?? date('Y'));
+
         $dupKode = $this->kegiatanModel
+            ->where('tahun', $tahun)
             ->where('kode_kegiatan', $kode)
             ->where('id_kegiatan !=', $idKegiatan)
             ->first();
         if ($dupKode) {
-            return redirect()->back()->with('error', "Kode Kegiatan {$kode} sudah digunakan oleh kegiatan lain.");
+            return redirect()->back()->with('error', "Kode Kegiatan {$kode} untuk tahun {$tahun} sudah digunakan oleh kegiatan lain.");
         }
 
         $oldFileSpt = !empty($oldKeg['file_spt']) ? (string) $oldKeg['file_spt'] : null;
@@ -242,6 +306,7 @@ class Penugasan extends BaseController
         }
 
         $this->kegiatanModel->update($idKegiatan, [
+            'tahun'                => $tahun,
             'kode_kegiatan'        => $kode,
             'nama_kegiatan'        => $nama,
             'tim_kerja'            => $timKerja,
@@ -282,7 +347,7 @@ class Penugasan extends BaseController
             $msg .= " Tanggal tugas & jumlah hari ({$jmlHr} hari) untuk {$syncedCount} pegawai telah disinkronkan.";
         }
 
-        return redirect()->to(base_url('kegiatan'))->with('success', $msg);
+        return redirect()->to(base_url('kegiatan?tahun=' . $tahun))->with('success', $msg);
     }
 
     public function hapus(int $idKegiatan)
@@ -291,6 +356,8 @@ class Penugasan extends BaseController
         if (!$keg) {
             return redirect()->back()->with('error', 'Kegiatan tidak ditemukan.');
         }
+
+        $tahunKeg = (int) ($keg['tahun'] ?? date('Y'));
 
         if (!empty($keg['file_spt'])) {
             try {
@@ -303,7 +370,7 @@ class Penugasan extends BaseController
         $this->penugasanModel->where('id_kegiatan', $idKegiatan)->delete();
         $this->kegiatanModel->delete($idKegiatan);
 
-        return redirect()->to(base_url('kegiatan'))->with('success', "Kegiatan Kode {$keg['kode_kegiatan']} beserta seluruh penugasannya berhasil dihapus.");
+        return redirect()->to(base_url('kegiatan?tahun=' . $tahunKeg))->with('success', "Kegiatan Kode {$keg['kode_kegiatan']} beserta seluruh penugasannya berhasil dihapus.");
     }
 
     /**
@@ -623,9 +690,12 @@ class Penugasan extends BaseController
         $existingRows = $this->penugasanModel->where('id_kegiatan', $idKegiatan)->findAll();
         $existingNips = array_column($existingRows, 'nip');
 
-        // Khusus Kode 3 (Peserta Rakor), kecualikan juga yang sudah jadi Panitia di Kode 2
+        // Khusus Kode 3 (Peserta Rakor) pada tahun yang sama, kecualikan juga yang sudah jadi Panitia di Kode 2
         if ($keg['kode_kegiatan'] === '3') {
-            $keg2 = $this->kegiatanModel->where('kode_kegiatan', '2')->first();
+            $keg2 = $this->kegiatanModel
+                ->where('tahun', (int) ($keg['tahun'] ?? date('Y')))
+                ->where('kode_kegiatan', '2')
+                ->first();
             if ($keg2) {
                 $panKeg2 = $this->penugasanModel->where('id_kegiatan', $keg2['id_kegiatan'])->findAll();
                 $existingNips = array_unique(array_merge($existingNips, array_column($panKeg2, 'nip')));
@@ -693,11 +763,24 @@ class Penugasan extends BaseController
     }
 
     // ─── CRUD CUTI & TUGAS KEDINASAN LAIN (DARI HALAMAN JADWAL PENUGASAN) ──────
+    private function getRequestTahunFilter(): ?int
+    {
+        $raw = trim((string) ($this->request->getGetPost('tahun') ?? ''));
+        if ($raw !== '' && ctype_digit($raw)) {
+            $y = (int) $raw;
+            if ($y >= 2000 && $y <= 2100) {
+                return $y;
+            }
+        }
+
+        return null;
+    }
+
     public function listCuti()
     {
         return $this->response->setJSON([
             'status'    => 'ok',
-            'cuti_list' => $this->riwayatModel->getDaftarCuti(),
+            'cuti_list' => $this->riwayatModel->getDaftarCuti(null, null, $this->getRequestTahunFilter()),
         ]);
     }
 
@@ -767,7 +850,7 @@ class Penugasan extends BaseController
             'status'    => 'ok',
             'id_cuti'   => $idCuti,
             'message'   => $msg,
-            'cuti_list' => $this->riwayatModel->getDaftarCuti(),
+            'cuti_list' => $this->riwayatModel->getDaftarCuti(null, null, $this->getRequestTahunFilter()),
         ]);
     }
 
@@ -783,16 +866,17 @@ class Penugasan extends BaseController
         return $this->response->setJSON([
             'status'    => 'ok',
             'message'   => 'Data cuti berhasil dihapus.',
-            'cuti_list' => $this->riwayatModel->getDaftarCuti(),
+            'cuti_list' => $this->riwayatModel->getDaftarCuti(null, null, $this->getRequestTahunFilter()),
         ]);
     }
 
     // ─── DETAIL / AUDIT TRAIL PER PEGAWAI (JSON UNTUK MODAL REKAP & JADWAL) ─────
     public function detailPegawai($nip)
     {
-        $nip        = urldecode((string) $nip);
-        $role       = (string) (session()->get('role') ?? '');
-        $sessionNip = (string) (session()->get('nip') ?? '');
+        $nip         = urldecode((string) $nip);
+        $role        = (string) (session()->get('role') ?? '');
+        $sessionNip  = (string) (session()->get('nip') ?? '');
+        $tahunFilter = $this->getRequestTahunFilter();
 
         $peg = $this->pegawaiModel->where('nip', $nip)->orWhere('nama', $nip)->first();
         if (! $peg) {
@@ -806,8 +890,8 @@ class Penugasan extends BaseController
         $canViewPrivate = in_array($role, ['super_admin', 'admin', 'kepala'], true)
             || ($sessionNip !== '' && $sessionNip === $targetNip);
 
-        $rincian     = $this->penugasanModel->getDetailByPegawai($targetNip);
-        $cutiPegawai = $canViewPrivate ? $this->riwayatModel->getDaftarCuti(null, $targetNip) : [];
+        $rincian     = $this->penugasanModel->getDetailByPegawai($targetNip, $tahunFilter);
+        $cutiPegawai = $canViewPrivate ? $this->riwayatModel->getDaftarCuti(null, $targetNip, $tahunFilter) : [];
 
         // Ringkasan kode per kategori (contoh: Zona 2: K4(4h), K8(3h)...)
         $ringkasanKategori = [

@@ -109,7 +109,7 @@ class RiwayatStatusModel extends Model
     /**
      * Ambil seluruh daftar Cuti & Tugas Kedinasan Lain beserta identitas pegawai
      */
-    public function getDaftarCuti(?int $bulanFilter = null, ?string $nipFilter = null): array
+    public function getDaftarCuti(?int $bulanFilter = null, ?string $nipFilter = null, ?int $tahunFilter = null): array
     {
         $this->ensureSchema();
         $db = \Config\Database::connect();
@@ -127,11 +127,17 @@ class RiwayatStatusModel extends Model
             $builder->where('rs.nip', $nipFilter);
         }
 
+        $tahunRef = $tahunFilter ?? (int) date('Y');
         if ($bulanFilter !== null && $bulanFilter >= 1 && $bulanFilter <= 12) {
-            $mStart = sprintf('2026-%02d-01', $bulanFilter);
+            $mStart = sprintf('%04d-%02d-01', $tahunRef, $bulanFilter);
             $mEnd   = date('Y-m-t', strtotime($mStart));
             $builder->where('rs.tanggal_mulai <=', $mEnd)
                     ->where('rs.tanggal_selesai >=', $mStart);
+        } elseif ($tahunFilter !== null) {
+            $yStart = sprintf('%04d-01-01', $tahunFilter);
+            $yEnd   = sprintf('%04d-12-31', $tahunFilter);
+            $builder->where('rs.tanggal_mulai <=', $yEnd)
+                    ->where('rs.tanggal_selesai >=', $yStart);
         }
 
         $rows = $builder

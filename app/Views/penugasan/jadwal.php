@@ -2,7 +2,9 @@
 <?= $this->section('content') ?>
 
 <?php
-$canEdit = in_array($role, ['super_admin', 'admin'], true);
+$canEdit    = in_array($role, ['super_admin', 'admin'], true);
+$tahunAktif = (int) ($tahunAktif ?? date('Y'));
+$defaultCutiDate = ($tahunAktif === (int) date('Y')) ? date('Y-m-d') : sprintf('%04d-01-01', $tahunAktif);
 
 $namaBulan = [1 => 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
 
@@ -52,7 +54,7 @@ foreach ($jadwalData['pegawai'] ?? [] as $i => $peg) {
     ];
 }
 
-$baseQuery = ['bulan' => $bulanFilter ?? 'all', 'nip' => $nipFilter, 'kode' => $kodeFilter];
+$baseQuery = ['tahun' => $tahunAktif, 'bulan' => $bulanFilter ?? 'all', 'nip' => $nipFilter, 'kode' => $kodeFilter];
 $qs = static fn (array $over): string => base_url('jadwal-penugasan?' . http_build_query(array_merge($baseQuery, $over)));
 ?>
 
@@ -109,6 +111,7 @@ $qs = static fn (array $over): string => base_url('jadwal-penugasan?' . http_bui
             </div>
         </div>
         <form method="get" action="<?= base_url('jadwal-penugasan') ?>" class="pg-toolbar">
+            <input type="hidden" name="tahun" value="<?= $tahunAktif ?>">
             <input type="hidden" name="bulan" value="<?= esc($bulanFilter ?? 'all') ?>">
             <div class="pg-field">
                 <label class="form-label-dark">Pegawai</label>
@@ -137,7 +140,7 @@ $qs = static fn (array $over): string => base_url('jadwal-penugasan?' . http_bui
             </div>
             <?php if ($bulanFilter !== null || $nipFilter !== '' || $kodeFilter !== ''): ?>
                 <div class="pg-field" style="flex:0;min-width:auto;">
-                    <a href="<?= base_url('jadwal-penugasan') ?>" class="btn-danger-dark" style="padding:8px 14px;"><i class="fas fa-times"></i> Reset</a>
+                    <a href="<?= base_url('jadwal-penugasan?tahun=' . $tahunAktif) ?>" class="btn-danger-dark" style="padding:8px 14px;"><i class="fas fa-times"></i> Reset</a>
                 </div>
             <?php endif; ?>
         </form>
@@ -147,7 +150,7 @@ $qs = static fn (array $over): string => base_url('jadwal-penugasan?' . http_bui
 <!-- MATRIKS -->
 <div class="card-dark">
     <div class="card-header-dark">
-        <h5><i class="fas fa-calendar-check header-icon"></i> Matriks Jadwal Penugasan SDM 2026<?= $bulanFilter ? ' — ' . $namaBulan[$bulanFilter] : '' ?></h5>
+        <h5><i class="fas fa-calendar-check header-icon"></i> Matriks Jadwal Penugasan SDM <?= $tahunAktif ?><?= $bulanFilter ? ' — ' . $namaBulan[$bulanFilter] : '' ?></h5>
         <div class="jw-legend">
             <span><span class="kode-badge sm" style="background:#B6D7A8;min-width:22px;height:18px;font-size:10px;">2</span> Kode kegiatan</span>
             <span><span class="kode-badge sm" style="background:#f59e0b;color:#fff;min-width:24px;height:18px;font-size:9.5px;">CT</span> Cuti / Tugas Lain</span>
@@ -268,6 +271,7 @@ $qs = static fn (array $over): string => base_url('jadwal-penugasan?' . http_bui
                     <div class="pg-panel-title" id="judulFormCuti"><i class="fas fa-plus-circle"></i> Tambah Cuti / Tugas Kedinasan Lain</div>
                     <form id="formKelolaCuti" onsubmit="submitFormCuti(event)">
                         <input type="hidden" name="id_cuti" id="cutiId">
+                        <input type="hidden" name="tahun" value="<?= $tahunAktif ?>">
                         <div class="row">
                             <div class="col-lg-5 form-group">
                                 <label class="form-label-dark">Pegawai *</label>
@@ -300,11 +304,11 @@ $qs = static fn (array $over): string => base_url('jadwal-penugasan?' . http_bui
                         <div class="row" style="align-items:flex-end;">
                             <div class="col-md-3 form-group" style="margin-bottom:0;">
                                 <label class="form-label-dark">Tanggal Mulai Cuti *</label>
-                                <input type="date" name="tanggal_mulai" id="cutiTglMulai" class="form-control-dark sm" value="<?= date('Y-m-d') ?>" onchange="hitungHariFormCuti()" required>
+                                <input type="date" name="tanggal_mulai" id="cutiTglMulai" class="form-control-dark sm" value="<?= $defaultCutiDate ?>" onchange="hitungHariFormCuti()" required>
                             </div>
                             <div class="col-md-3 form-group" style="margin-bottom:0;">
                                 <label class="form-label-dark">Tanggal Akhir Cuti *</label>
-                                <input type="date" name="tanggal_selesai" id="cutiTglSelesai" class="form-control-dark sm" value="<?= date('Y-m-d') ?>" onchange="hitungHariFormCuti()" required>
+                                <input type="date" name="tanggal_selesai" id="cutiTglSelesai" class="form-control-dark sm" value="<?= $defaultCutiDate ?>" onchange="hitungHariFormCuti()" required>
                             </div>
                             <div class="col-md-4 form-group" style="margin-bottom:0;">
                                 <label class="form-label-dark">Keterangan *</label>
@@ -374,6 +378,7 @@ $qs = static fn (array $over): string => base_url('jadwal-penugasan?' . http_bui
 const JW_ROWS    = <?= json_encode($rows, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;
 const JW_KEG     = <?= json_encode($kegById, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;
 let   JW_CUTI    = <?= json_encode($cutiList ?? [], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;
+const JW_TAHUN   = <?= $tahunAktif ?>;
 const JW_BULAN   = <?= json_encode($bulanFilter) ?>;
 const JW_EDIT    = <?= $canEdit ? 'true' : 'false' ?>;
 const JW_FLAG    = []; // baris bertanda merah di sheet Jadwal
@@ -383,10 +388,10 @@ const NAMA_BULAN = ['', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 
 const months = JW_BULAN ? [JW_BULAN] : [1,2,3,4,5,6,7,8,9,10,11,12];
 const days = [];
 months.forEach(m => {
-    const n = new Date(2026, m, 0).getDate();
+    const n = new Date(JW_TAHUN, m, 0).getDate();
     for (let d = 1; d <= n; d++) {
-        const dt = new Date(2026, m - 1, d);
-        days.push({ m, d, key: `2026-${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`, wk: dt.getDay() === 0 });
+        const dt = new Date(JW_TAHUN, m - 1, d);
+        days.push({ m, d, key: `${JW_TAHUN}-${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`, wk: dt.getDay() === 0 });
     }
 });
 const dayIndex = Object.fromEntries(days.map((x, i) => [x.key, i]));
@@ -421,7 +426,7 @@ rebuildCutiMap();
 function renderMatrix() {
     let html = `<table class="tbl-jadwal ${JW_EDIT ? 'editable' : ''}" id="tblJadwalMatriks"><thead><tr class="h-month">
         <th rowspan="2" class="s-no">No.</th><th rowspan="2" class="s-nm">Nama Pegawai</th>`;
-    months.forEach(m => { html += `<th colspan="${new Date(2026, m, 0).getDate()}">${NAMA_BULAN[m]}</th>`; });
+    months.forEach(m => { html += `<th colspan="${new Date(JW_TAHUN, m, 0).getDate()}">${NAMA_BULAN[m]}</th>`; });
     html += `<th rowspan="2" class="s-jm">Jumlah</th></tr><tr class="h-day">`;
     days.forEach(x => { html += `<th class="${x.wk ? 'wkend' : ''}">${x.d}</th>`; });
     html += `</tr></thead><tbody>`;
@@ -616,7 +621,7 @@ function hitungHariFormCuti() {
 }
 
 function resetFormCuti() {
-    const today = '<?= date('Y-m-d') ?>';
+    const today = '<?= $defaultCutiDate ?>';
     document.getElementById('cutiId').value = '';
     document.getElementById('cutiSelectNip').value = '';
     document.getElementById('filterCutiPegawai').value = '';
@@ -674,7 +679,7 @@ function hapusDataCuti(id) {
     const label = c ? `${c.jenis_cuti || 'Cuti'} milik ${c.nama_pegawai || c.nip} (${c.tanggal_mulai} s.d. ${c.tanggal_selesai || c.tanggal_mulai})` : 'Data cuti ini';
     pgConfirm(`${label} akan dihapus. Setelah dihapus, pegawai dapat ditugaskan kembali pada tanggal tersebut.`, { title: 'Hapus Data Cuti', okText: 'Hapus', danger: true }).then(ok => {
         if (!ok) return;
-        pgPost('<?= base_url('jadwal-penugasan/cuti/hapus') ?>/' + id).then(res => {
+        pgPost('<?= base_url('jadwal-penugasan/cuti/hapus') ?>/' + id + '?tahun=' + JW_TAHUN).then(res => {
             if (res.status === 'ok') {
                 pgToast(res.message || 'Data cuti dihapus');
                 const list = res.cuti_list || res.data;
@@ -825,7 +830,7 @@ function bukaAuditPegawai(nip) {
     document.getElementById('auditJadwalNama').textContent = 'Memuat...';
     document.getElementById('auditJadwalBody').innerHTML = '<div class="pg-empty"><i class="fas fa-spinner fa-spin"></i> Memuat rincian...</div>';
     $('#modalAuditJadwal').modal('show');
-    fetch('<?= base_url('rekap-penugasan/detail') ?>/' + encodeURIComponent(nip)).then(r => r.json()).then(res => {
+    fetch('<?= base_url('rekap-penugasan/detail') ?>/' + encodeURIComponent(nip) + '?tahun=' + JW_TAHUN).then(r => r.json()).then(res => {
         if (res.status !== 'ok') return;
         document.getElementById('auditJadwalNama').textContent = res.pegawai ? res.pegawai.nama : nip;
         const rows = res.rincian || [];

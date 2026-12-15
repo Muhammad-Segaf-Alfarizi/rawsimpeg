@@ -9,6 +9,7 @@ class KegiatanModel extends Model
     protected $table            = 'kegiatan';
     protected $primaryKey       = 'id_kegiatan';
     protected $allowedFields    = [
+        'tahun',
         'kode_kegiatan',
         'nama_kegiatan',
         'tim_kerja',
@@ -28,7 +29,8 @@ class KegiatanModel extends Model
     private static bool $autoDoneSynced = false;
 
     /**
-     * Pastikan kolom `file_spt` tersedia pada tabel `kegiatan` (aman untuk localhost & hosting).
+     * Pastikan kolom `tahun`, `file_spt`, dan indeks unik per `(tahun, kode_kegiatan)`
+     * tersedia pada tabel `kegiatan` (aman untuk localhost & hosting).
      */
     public function ensureSchema(): void
     {
@@ -38,9 +40,73 @@ class KegiatanModel extends Model
         self::$schemaChecked = true;
 
         $db = \Config\Database::connect();
+        if (! $db->fieldExists('tahun', $this->table)) {
+            $db->query("ALTER TABLE `{$this->table}` ADD COLUMN `tahun` SMALLINT UNSIGNED NOT NULL DEFAULT 2026 AFTER `id_kegiatan`");
+            $db->query("
+                UPDATE `{$this->table}`
+                SET `tahun` = COALESCE(
+                    YEAR(NULLIF(`tanggal_mulai`, '0000-00-00')),
+                    YEAR(NULLIF(`tanggal_selesai`, '0000-00-00')),
+                    2026
+                )
+            ");
+        }
+
         if (! $db->fieldExists('file_spt', $this->table)) {
             $db->query("ALTER TABLE `{$this->table}` ADD COLUMN `file_spt` VARCHAR(255) NULL DEFAULT NULL AFTER `catatan_ket`");
         }
+
+        // Ubah indeks unik lama (hanya kode_kegiatan) menjadi unik per (tahun, kode_kegiatan)
+        // agar nomor kode kegiatan dapat digunakan ulang setiap pergantian tahun.
+        try {
+            $oldIdx = $db->query("SHOW INDEX FROM `{$this->table}` WHERE Key_name = 'idx_kode_kegiatan'")->getResultArray();
+            if (! empty($oldIdx)) {
+                $db->query("ALTER TABLE `{$this->table}` DROP INDEX `idx_kode_kegiatan`");
+            }
+            $newIdx = $db->query("SHOW INDEX FROM `{$this->table}` WHERE Key_name = 'idx_tahun_kode_kegiatan'")->getResultArray();
+            if (empty($newIdx)) {
+                $db->query("ALTER TABLE `{$this->table}` ADD UNIQUE KEY `idx_tahun_kode_kegiatan` (`tahun`, `kode_kegiatan`)");
+            }
+        } catch (\Throwable $e) {
+            log_message('error', 'KegiatanModel::ensureSchema index update error: ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * Ambil daftar tahun yang sudah berjalan (mulai dari 2026 / tahun data tertua
+     * hingga tahun kalender saat ini, serta tahun lain yang sudah memiliki data).
+     *
+     * @return int[]
+     */
+    public function getAvailableYears(): array
+    {
+        $this->ensureSchema();
+        $db = \Config\Database::connect();
+
+        $currentYear = (int) date('Y');
+        $rows = $db->table($this->table)
+            ->select('DISTINCT(tahun) AS thn', false)
+            ->where('tahun >', 0)
+            ->get()
+            ->getResultArray();
+
+        $years = [];
+        foreach ($rows as $r) {
+            $y = (int) ($r['thn'] ?? 0);
+            if ($y >= 2000 && $y <= 2100) {
+                $years[$y] = true;
+            }
+        }
+
+        $minYear = ! empty($years) ? min(min(array_keys($years)), 2026, $currentYear) : min(2026, $currentYear);
+        for ($y = $minYear; $y <= $currentYear; $y++) {
+            $years[$y] = true;
+        }
+
+        $result = array_keys($years);
+        sort($result);
+
+        return $result;
     }
 
     /**
@@ -76,22 +142,31 @@ class KegiatanModel extends Model
     }
 
     /**
-     * Ambil seluruh kegiatan urut kode numerik (1 s.d. 43+) beserta rincian penugasan SDM-nya
+     * Ambil seluruh kegiatan (opsional filter per tahun) urut kode numerik beserta rincian penugasan SDM-nya.
      */
-    public function getAllWithPenugasan(): array
+    public function getAllWithPenugasan(?int $tahun = null): array
     {
         $this->syncAutoDoneStatuses();
         $db = \Config\Database::connect();
 
-        $kegiatan = $db->table('kegiatan')
+        $kegBuilder = $db->table('kegiatan');
+        if ($tahun !== null) {
+            $kegBuilder->where('tahun', $tahun);
+        }
+        $kegiatan = $kegBuilder
             ->orderBy('CAST(kode_kegiatan AS UNSIGNED)', 'ASC')
             ->orderBy('id_kegiatan', 'ASC')
             ->get()
             ->getResultArray();
 
-        $penugasanRows = $db->table('penugasan_sdm ps')
+        $penBuilder = $db->table('penugasan_sdm ps')
             ->select('ps.*, p.no_urut_rekap')
-            ->join('pegawai p', 'p.nip = ps.nip', 'left')
+            ->join('kegiatan k', 'k.id_kegiatan = ps.id_kegiatan', 'inner')
+            ->join('pegawai p', 'p.nip = ps.nip', 'left');
+        if ($tahun !== null) {
+            $penBuilder->where('k.tahun', $tahun);
+        }
+        $penugasanRows = $penBuilder
             ->orderBy('ps.tahap', 'ASC')
             ->orderBy('ps.kategori_peran', 'ASC')
             ->orderBy('ps.kab_kota_lokus', 'ASC')

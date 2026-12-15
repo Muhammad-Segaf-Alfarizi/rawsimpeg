@@ -24,13 +24,22 @@ class PenugasanModel extends Model
     ];
 
     /**
-     * Ambil matriks rekapitulasi 56 pegawai sesuai struktur Multi-Header 4 Tingkat Excel "Rekap"
+     * Ambil matriks rekapitulasi pegawai sesuai struktur Multi-Header 4 Tingkat Excel "Rekap"
      */
-    public function getMatriksRekap(): array
+    public function getMatriksRekap(?int $tahunFilter = null): array
     {
         $db = \Config\Database::connect();
 
-        $query = $db->query("
+        $joinPenugasan = $tahunFilter !== null
+            ? "LEFT JOIN (
+                    SELECT ps_inner.*
+                    FROM penugasan_sdm ps_inner
+                    INNER JOIN kegiatan k ON k.id_kegiatan = ps_inner.id_kegiatan
+                    WHERE k.tahun = ?
+               ) ps ON p.nip = ps.nip"
+            : "LEFT JOIN penugasan_sdm ps ON p.nip = ps.nip";
+
+        $sql = "
             SELECT 
                 p.no_urut_rekap,
                 p.nip,
@@ -76,10 +85,12 @@ class PenugasanModel extends Model
                 COUNT(ps.id_penugasan) AS total_kegiatan,
                 COALESCE(SUM(ps.jumlah_hari), 0) AS total_hari
             FROM pegawai p
-            LEFT JOIN penugasan_sdm ps ON p.nip = ps.nip
+            {$joinPenugasan}
             GROUP BY p.nip, p.nama, p.no_urut_rekap, p.jabatan, p.id
             ORDER BY COALESCE(p.no_urut_rekap, 9999) ASC, p.id ASC
-        ");
+        ";
+
+        $query = $tahunFilter !== null ? $db->query($sql, [$tahunFilter]) : $db->query($sql);
 
         return $query->getResultArray();
     }
@@ -87,9 +98,9 @@ class PenugasanModel extends Model
     /**
      * Ambil rekapitulasi penugasan untuk 1 pegawai berdasarkan NIP
      */
-    public function getRekapByNip(string $nip): array
+    public function getRekapByNip(string $nip, ?int $tahunFilter = null): array
     {
-        foreach ($this->getMatriksRekap() as $row) {
+        foreach ($this->getMatriksRekap($tahunFilter) as $row) {
             if ((string) ($row['nip'] ?? '') === $nip) {
                 return $row;
             }
@@ -116,7 +127,7 @@ class PenugasanModel extends Model
     /**
      * Ambil matriks kalender Jadwal Tahunan (Gantt Chart) seperti Sheet "Jadwal" di Excel
      */
-    public function getJadwalMatriks(?int $bulanFilter = null, ?string $nipFilter = null, ?string $kodeFilter = null): array
+    public function getJadwalMatriks(?int $bulanFilter = null, ?string $nipFilter = null, ?string $kodeFilter = null, ?int $tahunFilter = null): array
     {
         $db = \Config\Database::connect();
 
@@ -140,6 +151,9 @@ class PenugasanModel extends Model
             ->orderBy('ps.tanggal_mulai_tugas', 'ASC')
             ->orderBy('CAST(k.kode_kegiatan AS UNSIGNED)', 'ASC');
 
+        if ($tahunFilter !== null) {
+            $penBuilder->where('k.tahun', $tahunFilter);
+        }
         if (!empty($nipFilter)) {
             $penBuilder->where('ps.nip', $nipFilter);
         }
@@ -200,14 +214,20 @@ class PenugasanModel extends Model
     /**
      * Ambil rincian audit trail per pegawai untuk modal detail di Rekap & Jadwal
      */
-    public function getDetailByPegawai(string $nipOrNama): array
+    public function getDetailByPegawai(string $nipOrNama, ?int $tahunFilter = null): array
     {
-        return $this->select('penugasan_sdm.*, kegiatan.kode_kegiatan, kegiatan.nama_kegiatan, kegiatan.warna_hex, kegiatan.tim_kerja, kegiatan.tempat_lokus, kegiatan.status_kegiatan')
+        $builder = $this->select('penugasan_sdm.*, kegiatan.kode_kegiatan, kegiatan.nama_kegiatan, kegiatan.warna_hex, kegiatan.tim_kerja, kegiatan.tempat_lokus, kegiatan.status_kegiatan')
             ->join('kegiatan', 'kegiatan.id_kegiatan = penugasan_sdm.id_kegiatan', 'left')
             ->groupStart()
                 ->where('penugasan_sdm.nip', $nipOrNama)
                 ->orWhere('penugasan_sdm.nama_pegawai', $nipOrNama)
-            ->groupEnd()
+            ->groupEnd();
+
+        if ($tahunFilter !== null) {
+            $builder->where('kegiatan.tahun', $tahunFilter);
+        }
+
+        return $builder
             ->orderBy('penugasan_sdm.tanggal_mulai_tugas', 'ASC')
             ->orderBy('CAST(kegiatan.kode_kegiatan AS UNSIGNED)', 'ASC')
             ->findAll();

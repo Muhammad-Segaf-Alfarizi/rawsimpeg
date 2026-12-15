@@ -406,8 +406,8 @@ $__noSidebar = ($__role === 'pegawai');
             <?php endif; ?>
 
             <?php if (in_array($__role, ['super_admin', 'admin'], true)): ?>
-            <!-- MENU MONITORING 2026 -->
-            <div class="nav-label" style="margin-top: 15px;">Monitoring 2026</div>
+            <!-- MENU MONITORING -->
+            <div class="nav-label" style="margin-top: 15px;">Monitoring <?= date('Y') ?></div>
             <div class="nav-item">
                 <a href="<?= base_url('kegiatan') ?>" class="nav-link-custom <?= (in_array('kegiatan', $__cur)) ? 'active' : '' ?>">
                     <span class="nav-icon"><i class="fas fa-clipboard-list"></i></span> Kode dan SDM
@@ -423,6 +423,13 @@ $__noSidebar = ($__role === 'pegawai');
                     <span class="nav-icon"><i class="fas fa-chart-bar"></i></span> Rekap Penugasan
                 </a>
             </div>
+            <?php if ($__role === 'super_admin'): ?>
+            <div class="nav-item">
+                <a href="<?= base_url('draft-surat') ?>" class="nav-link-custom <?= (in_array('draft-surat', $__cur)) ? 'active' : '' ?>">
+                    <span class="nav-icon"><i class="fas fa-file-word"></i></span> Draft Surat
+                </a>
+            </div>
+            <?php endif; ?>
             <?php endif; ?>
         </div>
 
@@ -563,7 +570,7 @@ $(document).ready(function () {
             height: 460,
             events: calEvents,
             headerToolbar: { left: 'prev,next today', center: 'title', right: 'dayGridMonth,listYear' },
-            buttonText: { today: 'Hari Ini', month: 'Bulan', list: 'Daftar 2026' },
+            buttonText: { today: 'Hari Ini', month: 'Bulan', list: 'Daftar <?= date('Y') ?>' },
             eventDidMount: function (info) {
                 var ep = info.event.extendedProps || {};
                 if (ep.description) {

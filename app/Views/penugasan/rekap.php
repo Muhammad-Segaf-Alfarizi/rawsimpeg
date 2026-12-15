@@ -2,7 +2,8 @@
 <?= $this->section('content') ?>
 
 <?php
-$canEdit = in_array($role, ['super_admin', 'admin'], true);
+$canEdit    = in_array($role, ['super_admin', 'admin'], true);
+$tahunAktif = (int) ($tahunAktif ?? date('Y'));
 
 // 13 pasang kolom sesuai urutan sheet Rekap
 $pairs = [
@@ -70,7 +71,7 @@ $cell = static fn ($v, bool $zero = false): string => ((int) $v === 0) ? ($zero 
 <!-- TABEL REKAP -->
 <div class="card-dark">
     <div class="card-header-dark">
-        <h5><i class="fas fa-chart-bar header-icon"></i> Rekapitulasi Penugasan SDM 2026</h5>
+        <h5><i class="fas fa-chart-bar header-icon"></i> Rekapitulasi Penugasan SDM <?= $tahunAktif ?></h5>
         <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
             <div class="pg-search" style="min-width:260px;">
                 <i class="fas fa-search"></i>
@@ -286,7 +287,7 @@ function bukaModalAuditTrail(nip) {
 }
 
 function muatDataAuditTrail(nip) {
-    fetch('<?= base_url('rekap-penugasan/detail') ?>/' + encodeURIComponent(nip)).then(r => r.json()).then(res => {
+    fetch('<?= base_url('rekap-penugasan/detail') ?>/' + encodeURIComponent(nip) + '?tahun=<?= $tahunAktif ?>').then(r => r.json()).then(res => {
         if (res.status !== 'ok') { pgToast(res.message || 'Gagal memuat', 'danger'); return; }
         const peg = res.pegawai || {};
         document.getElementById('auditRekapNama').textContent = `${peg.nama || nip} · NIP ${peg.nip || nip}`;

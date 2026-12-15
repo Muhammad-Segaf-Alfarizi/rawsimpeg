@@ -77,8 +77,8 @@ $cur  = service('uri')->getSegments();
         <?php endif; ?>
 
         <?php if (in_array($role, ['super_admin', 'admin'], true)): ?>
-        <!-- MENU MONITORING 2026 -->
-        <div class="nav-label" style="margin-top: 15px;">Monitoring 2026</div>
+        <!-- MENU MONITORING -->
+        <div class="nav-label" style="margin-top: 15px;">Monitoring <?= date('Y') ?></div>
         <div class="nav-item">
             <a href="<?= base_url('kegiatan') ?>" class="nav-link-custom <?= (in_array('kegiatan', $cur)) ? 'active' : '' ?>">
                 <span class="nav-icon"><i class="fas fa-calendar-alt"></i></span> Daftar Kegiatan
@@ -89,6 +89,13 @@ $cur  = service('uri')->getSegments();
                 <span class="nav-icon"><i class="fas fa-chart-bar"></i></span> Rekap Penugasan
             </a>
         </div>
+        <?php if ($role === 'super_admin'): ?>
+        <div class="nav-item">
+            <a href="<?= base_url('draft-surat') ?>" class="nav-link-custom <?= (in_array('draft-surat', $cur)) ? 'active' : '' ?>">
+                <span class="nav-icon"><i class="fas fa-file-word"></i></span> Draft Surat
+            </a>
+        </div>
+        <?php endif; ?>
         <?php endif; ?>
     </div>
 

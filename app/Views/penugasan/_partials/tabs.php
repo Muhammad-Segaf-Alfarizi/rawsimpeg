@@ -1,16 +1,40 @@
 <?php
 /**
- * Partial bersama modul Penugasan SDM BGTK 2026:
+ * Partial bersama modul Penugasan SDM BGTK:
  * - CSS modul (memakai variabel tema dari layouts/main)
  * - Navigasi tab: Kode dan SDM | Jadwal | Rekap
+ * - Tombol pemilih tahun yang sudah berjalan (2026, 2027, dst.)
  */
 $__tab = $active_tab ?? 'kode_sdm';
 $__canEdit = in_array(session()->get('role'), ['super_admin', 'admin'], true);
+$__tahunAktif = (int) ($tahunAktif ?? date('Y'));
+$__availableYears = ! empty($availableYears) ? array_values(array_unique(array_map('intval', $availableYears))) : [$__tahunAktif];
+if (! in_array($__tahunAktif, $__availableYears, true)) {
+    $__availableYears[] = $__tahunAktif;
+    sort($__availableYears);
+}
+
 $__tabs = [
     'kode_sdm' => ['url' => 'kegiatan',         'icon' => 'fa-clipboard-list', 'label' => 'Kode dan SDM'],
     'jadwal'   => ['url' => 'jadwal-penugasan', 'icon' => 'fa-calendar-check', 'label' => 'Jadwal'],
     'rekap'    => ['url' => 'rekap-penugasan',  'icon' => 'fa-chart-bar',      'label' => 'Rekap'],
 ];
+$__currentTabUrl = $__tabs[$__tab]['url'] ?? 'kegiatan';
+$__bulanFilterCur = $bulanFilter ?? null;
+$__nipFilterCur   = $nipFilter ?? '';
+$__yearUrlFor = static function (int $yr) use ($__tab, $__currentTabUrl, $__bulanFilterCur, $__nipFilterCur): string {
+    $params = ['tahun' => $yr];
+    if ($__tab === 'jadwal') {
+        if (! empty($__bulanFilterCur)) {
+            $params['bulan'] = $__bulanFilterCur;
+        }
+        if (! empty($__nipFilterCur)) {
+            $params['nip'] = $__nipFilterCur;
+        }
+    }
+
+    return base_url($__currentTabUrl . '?' . http_build_query($params));
+};
 $__hints = [
     'kode_sdm' => $__canEdit ? 'Gunakan tombol Kelola SDM untuk menambah atau menghapus pegawai per kegiatan.' : 'Daftar kegiatan dan rincian SDM sesuai sheet Kode dan SDM.',
     'jadwal'   => $__canEdit ? 'Klik sel tanggal untuk menambah, mengubah, atau menghapus penugasan.' : 'Arahkan kursor ke sel berwarna untuk melihat detail kegiatan.',
@@ -19,15 +43,21 @@ $__hints = [
 $tabs_hint = $__hints[$__tab] ?? '';
 ?>
 <style>
-    /* ── Tab navigasi modul ─────────────────────────────────────────── */
+    /* ── Tab navigasi & pemilih tahun modul ─────────────────────────── */
     .pg-tabs { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px; margin-bottom:20px; }
-    .pg-tab-group { display:inline-flex; gap:4px; padding:4px; background:var(--bg-secondary); border:1px solid var(--border); border-radius:var(--radius); }
+    .pg-tabs-left { display:flex; align-items:center; flex-wrap:wrap; gap:10px; }
+    .pg-tab-group, .pg-year-group { display:inline-flex; align-items:center; gap:4px; padding:4px; background:var(--bg-secondary); border:1px solid var(--border); border-radius:var(--radius); }
     .pg-tab { display:inline-flex; align-items:center; gap:8px; padding:8px 16px; border-radius:var(--radius-sm); font-size:13px; font-weight:600; color:var(--text-secondary); text-decoration:none !important; transition:var(--transition); }
     .pg-tab i { color:var(--text-muted); transition:var(--transition); }
     .pg-tab:hover { background:rgba(99,102,241,0.10); color:var(--text-primary); }
     .pg-tab.active { background:linear-gradient(135deg, var(--accent), var(--accent-dark)); color:#fff; box-shadow:0 4px 16px var(--accent-glow); }
     .pg-tab.active i { color:#fff; }
     .pg-tab .pg-tab-sheet { font-size:10px; font-weight:500; opacity:.7; }
+    .pg-year-label { display:inline-flex; align-items:center; gap:6px; padding:0 8px 0 10px; font-size:12px; font-weight:600; color:var(--text-muted); white-space:nowrap; }
+    .pg-year-label i { color:var(--accent-light); }
+    .pg-year-btn { display:inline-flex; align-items:center; justify-content:center; padding:8px 14px; border-radius:var(--radius-sm); font-size:13px; font-weight:700; color:var(--text-secondary); text-decoration:none !important; transition:var(--transition); white-space:nowrap; }
+    .pg-year-btn:hover { background:rgba(99,102,241,0.10); color:var(--text-primary); }
+    .pg-year-btn.active { background:linear-gradient(135deg, var(--accent), var(--accent-dark)); color:#fff; box-shadow:0 4px 16px var(--accent-glow); }
 
     /* ── Toolbar / filter ───────────────────────────────────────────── */
     .pg-toolbar { display:flex; flex-wrap:wrap; gap:12px; align-items:flex-end; }
@@ -76,13 +106,25 @@ $tabs_hint = $__hints[$__tab] ?? '';
 </style>
 
 <div class="pg-tabs">
-    <nav class="pg-tab-group" aria-label="Navigasi Penugasan SDM 2026">
-        <?php foreach ($__tabs as $key => $t): ?>
-            <a href="<?= base_url($t['url']) ?>" class="pg-tab <?= $__tab === $key ? 'active' : '' ?>">
-                <i class="fas <?= $t['icon'] ?>"></i> <?= $t['label'] ?>
-            </a>
-        <?php endforeach; ?>
-    </nav>
+    <div class="pg-tabs-left">
+        <nav class="pg-tab-group" aria-label="Navigasi Penugasan SDM <?= $__tahunAktif ?>">
+            <?php foreach ($__tabs as $key => $t): ?>
+                <a href="<?= base_url($t['url'] . '?tahun=' . $__tahunAktif) ?>" class="pg-tab <?= $__tab === $key ? 'active' : '' ?>">
+                    <i class="fas <?= $t['icon'] ?>"></i> <?= $t['label'] ?>
+                </a>
+            <?php endforeach; ?>
+        </nav>
+        <div class="pg-year-group" role="group" aria-label="Pilih Tahun Data">
+            <span class="pg-year-label"><i class="fas fa-calendar"></i> Tahun</span>
+            <?php foreach ($__availableYears as $__yr): ?>
+                <a href="<?= $__yearUrlFor((int) $__yr) ?>"
+                   class="pg-year-btn <?= $__tahunAktif === (int) $__yr ? 'active' : '' ?>"
+                   title="Tampilkan data tahun <?= (int) $__yr ?>">
+                    <?= (int) $__yr ?>
+                </a>
+            <?php endforeach; ?>
+        </div>
+    </div>
     <?php if (!empty($tabs_hint)): ?>
         <span class="pg-hint"><i class="fas fa-info-circle"></i> <?= $tabs_hint ?></span>
     <?php endif; ?>

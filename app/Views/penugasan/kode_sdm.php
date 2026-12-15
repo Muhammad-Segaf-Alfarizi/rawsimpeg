@@ -2,7 +2,8 @@
 <?= $this->section('content') ?>
 
 <?php
-$canEdit = in_array($role, ['super_admin', 'admin'], true);
+$canEdit    = in_array($role, ['super_admin', 'admin'], true);
+$tahunAktif = (int) ($tahunAktif ?? date('Y'));
 
 $jmlDone = 0; $jmlTerjadwal = 0; $jmlSdmTotal = 0;
 foreach ($kegiatanList as $k) {
@@ -86,7 +87,7 @@ $statusBadge = static function (string $st): string {
 <!-- TABEL KODE DAN SDM -->
 <div class="card-dark">
     <div class="card-header-dark">
-        <h5><i class="fas fa-table header-icon"></i> Daftar Kegiatan BGTK Provinsi Lampung 2026</h5>
+        <h5><i class="fas fa-table header-icon"></i> Daftar Kegiatan BGTK Provinsi Lampung <?= $tahunAktif ?></h5>
         <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
             <span class="pg-hint" id="infoJumlahTampil"><?= count($kegiatanList) ?> kegiatan ditampilkan</span>
             <?php if ($canEdit): ?>
@@ -171,11 +172,11 @@ $statusBadge = static function (string $st): string {
                                 <?php endif; ?>
                             <?php else: ?>
                                 <span style="font-size:12px;color:var(--text-muted);font-style:italic;">
-                                    <?php if (in_array($k['kode_kegiatan'], ['38', '43'], true)): ?>
+                                    <?php if ($tahunAktif === 2026 && in_array($k['kode_kegiatan'], ['38', '43'], true)): ?>
                                         Seluruh pegawai — gunakan <strong>Kelola SDM → Plot Seluruh Pegawai</strong>.
-                                    <?php elseif ($k['kode_kegiatan'] === '40'): ?>
+                                    <?php elseif ($tahunAktif === 2026 && $k['kode_kegiatan'] === '40'): ?>
                                         Fasilitator: Diana, Nuryulinda · Panitia: Rino, Santi, Nabila (magang).
-                                    <?php elseif ($k['kode_kegiatan'] === '41'): ?>
+                                    <?php elseif ($tahunAktif === 2026 && $k['kode_kegiatan'] === '41'): ?>
                                         Fasilitator: Anang, Yusuf · Panitia: Ronaldo, Elva (magang, non-pegawai).
                                     <?php else: ?>
                                         Belum ada SDM terplot.
@@ -211,7 +212,7 @@ $statusBadge = static function (string $st): string {
                         </td>
                         <?php if ($canEdit):
                             $kMeta = array_intersect_key($k, array_flip([
-                                'id_kegiatan', 'kode_kegiatan', 'nama_kegiatan', 'tim_kerja', 'warna_hex', 'kuota_keterangan',
+                                'id_kegiatan', 'tahun', 'kode_kegiatan', 'nama_kegiatan', 'tim_kerja', 'warna_hex', 'kuota_keterangan',
                                 'tanggal_mulai', 'tanggal_selesai', 'rentang_tanggal_teks', 'tempat_lokus', 'status_kegiatan', 'catatan_ket', 'file_spt',
                             ]));
                         ?>
@@ -238,6 +239,13 @@ $statusBadge = static function (string $st): string {
                         <?php endif; ?>
                     </tr>
                 <?php endforeach; ?>
+                <?php if (empty($kegiatanList)): ?>
+                    <tr>
+                        <td colspan="<?= $canEdit ? 9 : 8 ?>" class="pg-empty">
+                            <i class="fas fa-folder-open"></i> Belum ada data kegiatan untuk tahun <?= $tahunAktif ?>.
+                        </td>
+                    </tr>
+                <?php endif; ?>
                 </tbody>
             </table>
             <div class="pg-empty" id="emptyKegiatan" style="display:none;"><i class="fas fa-search"></i> Tidak ada kegiatan yang cocok dengan filter.</div>
@@ -248,14 +256,18 @@ $statusBadge = static function (string $st): string {
 <?php if ($canEdit): ?>
 <?php
 // Field form kegiatan dipakai bersama oleh modal Tambah & Edit
-$kegForm = static function (string $p, array $timOpts): string {
+$kegForm = static function (string $p, array $timOpts, int $defaultTahun): string {
     ob_start(); ?>
     <div class="row">
-        <div class="col-md-3 form-group">
-            <label class="form-label-dark">Kode Kegiatan *</label>
-            <input type="text" name="kode_kegiatan" id="<?= $p ?>Kode" class="form-control-dark sm" placeholder="44" required>
+        <div class="col-md-2 form-group">
+            <label class="form-label-dark">Tahun *</label>
+            <input type="number" name="tahun" id="<?= $p ?>Tahun" class="form-control-dark sm" min="2000" max="2100" value="<?= $defaultTahun ?>" required>
         </div>
-        <div class="col-md-9 form-group">
+        <div class="col-md-2 form-group">
+            <label class="form-label-dark">Kode *</label>
+            <input type="text" name="kode_kegiatan" id="<?= $p ?>Kode" class="form-control-dark sm" placeholder="1" required>
+        </div>
+        <div class="col-md-8 form-group">
             <label class="form-label-dark">Nama Kegiatan *</label>
             <input type="text" name="nama_kegiatan" id="<?= $p ?>Nama" class="form-control-dark sm" required>
         </div>
@@ -350,7 +362,7 @@ $kegForm = static function (string $p, array $timOpts): string {
                 <h5 class="modal-title"><i class="fas fa-plus-circle" style="color:var(--accent);margin-right:8px;"></i>Tambah Kegiatan</h5>
                 <button type="button" class="close" data-dismiss="modal"><span>&times;</span></button>
             </div>
-            <div class="modal-body"><?= $kegForm('add', $timKerjaOptions) ?></div>
+            <div class="modal-body"><?= $kegForm('add', $timKerjaOptions, $tahunAktif) ?></div>
             <div class="modal-footer">
                 <button type="submit" class="btn-primary-dark"><i class="fas fa-save"></i> Simpan Kegiatan</button>
             </div>
@@ -369,7 +381,7 @@ $kegForm = static function (string $p, array $timOpts): string {
                 <button type="button" class="close" data-dismiss="modal"><span>&times;</span></button>
             </div>
             <div class="modal-body">
-                <?= $kegForm('edit', $timKerjaOptions) ?>
+                <?= $kegForm('edit', $timKerjaOptions, $tahunAktif) ?>
                 <div style="margin-top:12px;padding:10px 12px;border-radius:var(--radius-sm);background:rgba(99,102,241,0.1);border:1px solid rgba(99,102,241,0.28);">
                     <input type="hidden" name="sync_sdm_dates" value="0">
                     <label style="display:flex;align-items:center;gap:8px;margin:0;cursor:pointer;font-size:12.5px;color:var(--text-primary);font-weight:600;">
@@ -620,6 +632,7 @@ function autoSyncRentangTeks(prefix) {
 function bukaModalEditKegiatan(k) {
     const set = (id, v) => { document.getElementById(id).value = v ?? ''; };
     set('editId', k.id_kegiatan);
+    set('editTahun', k.tahun || <?= $tahunAktif ?>);
     set('editKode', k.kode_kegiatan);
     set('editNama', k.nama_kegiatan);
     set('editTim', k.tim_kerja || 'Lainnya');

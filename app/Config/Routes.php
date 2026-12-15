@@ -84,3 +84,16 @@ $routes->post('/jadwal-penugasan/cuti/simpan',       'Penugasan::simpanCuti',   
 $routes->post('/jadwal-penugasan/cuti/hapus/(:num)', 'Penugasan::hapusCuti/$1',      ['filter' => 'role:super_admin,admin']);
 $routes->get('/rekap-penugasan',                     'Penugasan::rekap',             ['filter' => 'role:super_admin,admin']);
 $routes->get('/rekap-penugasan/detail/(:any)',       'Penugasan::detailPegawai/$1',  ['filter' => 'auth']);
+
+// ─── PENYUSUN DRAFT SURAT TUGAS (SPT) & SURAT KEPUTUSAN (SK) — KHUSUS SUPER ADMIN ──
+$routes->get('/draft-surat',                            'DraftSurat::index',              ['filter' => 'role:super_admin']);
+$routes->get('/draft-surat/buat',                       'DraftSurat::buat',               ['filter' => 'role:super_admin']);
+$routes->get('/draft-surat/buat-sk',                    'DraftSurat::buatSk',             ['filter' => 'role:super_admin']);
+$routes->get('/draft-surat/edit/(:num)',                'DraftSurat::edit/$1',            ['filter' => 'role:super_admin']);
+$routes->get('/draft-surat/tarik-kegiatan/(:num)',      'DraftSurat::tarikKegiatan/$1',   ['filter' => 'role:super_admin']);
+$routes->get('/draft-surat/tarik-kegiatan-sk/(:num)',   'DraftSurat::tarikKegiatanSk/$1', ['filter' => 'role:super_admin']);
+$routes->post('/draft-surat/simpan',                    'DraftSurat::simpan',             ['filter' => 'role:super_admin']);
+$routes->post('/draft-surat/download-preview',          'DraftSurat::downloadPreview',    ['filter' => 'role:super_admin']);
+$routes->get('/draft-surat/download/(:num)',            'DraftSurat::download/$1',        ['filter' => 'role:super_admin']);
+$routes->post('/draft-surat/duplikat/(:num)',           'DraftSurat::duplikat/$1',        ['filter' => 'role:super_admin']);
+$routes->post('/draft-surat/hapus/(:num)',              'DraftSurat::hapus/$1',           ['filter' => 'role:super_admin']);
