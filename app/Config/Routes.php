@@ -55,7 +55,8 @@ $routes->post('/penghargaan/hapus/(:segment)/(:num)',  'Penghargaan::hapus/$1/$2
 // ─── ABK ──────────────────────────────────────────────────────────────────────
 $routes->get('/abk/(:segment)',             'Abk::index/$1',     ['filter' => 'auth']);
 $routes->post('/abk/simpan/(:segment)',     'Abk::simpan/$1',    ['filter' => 'role:super_admin,admin,kepala,pegawai']);
-$routes->post('/abk/simpan-ptp/(:segment)', 'Abk::simpanPtp/$1', ['filter' => 'role:super_admin,admin,kepala,pegawai']);
+$routes->post('/abk/simpan-ptp/(:segment)',   'Abk::simpanPtp/$1',   ['filter' => 'role:super_admin,admin,kepala,pegawai']);
+$routes->post('/abk/simpan-tabel/(:segment)', 'Abk::simpanTabel/$1', ['filter' => 'role:super_admin,admin,kepala,pegawai']);
 $routes->post('/abk/update/(:segment)',     'Abk::update/$1',    ['filter' => 'role:super_admin,admin,kepala,pegawai']);
 $routes->post('/abk/hapus/(:segment)/(:num)', 'Abk::hapus/$1/$2', ['filter' => 'role:super_admin,admin,kepala,pegawai']);
 
@@ -65,6 +66,16 @@ $routes->post('/tna/simpan/(:segment)',               'Tna::simpan/$1',         
 $routes->post('/tna/update/(:segment)',               'Tna::update/$1',         ['filter' => 'role:super_admin,admin,kepala,pegawai']);
 $routes->post('/tna/hapus/(:segment)/(:num)',         'Tna::hapus/$1/$2',       ['filter' => 'role:super_admin,admin,kepala,pegawai']);
 $routes->post('/tna/persetujuan/(:segment)/(:num)',   'Tna::persetujuan/$1/$2', ['filter' => 'role:super_admin,admin']);
+
+// ─── SURAT PERNYATAAN TERLAMBAT HADIR & LUPA MENGISI DAFTAR HADIR — KHUSUS SUPER ADMIN ──
+$routes->get('/surat-kehadiran',                     'SuratKehadiran::index',       ['filter' => 'role:super_admin']);
+$routes->get('/surat-kehadiran/(:segment)',          'SuratKehadiran::index/$1',    ['filter' => 'role:super_admin']);
+$routes->post('/surat-kehadiran/download/(:segment)','SuratKehadiran::download/$1', ['filter' => 'role:super_admin']);
+
+// ─── SURAT CUTI ASN (PAKET 3 HALAMAN WORD) — KHUSUS SUPER ADMIN ──────────────────────
+$routes->get('/surat-cuti',                          'SuratCuti::index',            ['filter' => 'role:super_admin']);
+$routes->get('/surat-cuti/(:segment)',               'SuratCuti::index/$1',         ['filter' => 'role:super_admin']);
+$routes->post('/surat-cuti/download/(:segment)',     'SuratCuti::download/$1',      ['filter' => 'role:super_admin']);
 
 // ─── MANAJEMEN KEGIATAN, JADWAL & REKAP PENUGASAN SDM BGTK 2026 ──────────────
 $routes->get('/kegiatan',                         'Penugasan::index',             ['filter' => 'role:super_admin,admin']);
@@ -84,6 +95,10 @@ $routes->post('/jadwal-penugasan/cuti/simpan',       'Penugasan::simpanCuti',   
 $routes->post('/jadwal-penugasan/cuti/hapus/(:num)', 'Penugasan::hapusCuti/$1',      ['filter' => 'role:super_admin,admin']);
 $routes->get('/rekap-penugasan',                     'Penugasan::rekap',             ['filter' => 'role:super_admin,admin']);
 $routes->get('/rekap-penugasan/detail/(:any)',       'Penugasan::detailPegawai/$1',  ['filter' => 'auth']);
+$routes->get('/rekap-cuti',                          'Penugasan::rekapCuti',         ['filter' => 'role:super_admin,admin']);
+$routes->post('/rekap-cuti/simpan-saldo',            'Penugasan::simpanSaldoCuti',   ['filter' => 'role:super_admin,admin']);
+$routes->post('/rekap-cuti/simpan-libur',            'Penugasan::simpanHariLibur',   ['filter' => 'role:super_admin,admin']);
+$routes->post('/rekap-cuti/hapus-libur/(:num)',      'Penugasan::hapusHariLibur/$1', ['filter' => 'role:super_admin,admin']);
 
 // ─── PENYUSUN DRAFT SURAT TUGAS (SPT) & SURAT KEPUTUSAN (SK) — KHUSUS SUPER ADMIN ──
 $routes->get('/draft-surat',                            'DraftSurat::index',              ['filter' => 'role:super_admin']);

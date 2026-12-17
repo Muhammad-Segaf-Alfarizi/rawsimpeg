@@ -11,3 +11,6 @@
 *.zip
 *.rar
 *.log
+
+# SQL
+/sql/

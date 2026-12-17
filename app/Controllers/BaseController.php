@@ -63,6 +63,26 @@ abstract class BaseController extends Controller
     }
 
     /**
+     * Batasi akses fitur tertentu khusus hanya untuk role super_admin.
+     */
+    protected function guardSuperAdminAccess(string $featureLabel = 'Fitur ini'): ?RedirectResponse
+    {
+        $role = (string) session()->get('role');
+        if ($role === 'super_admin') {
+            return null;
+        }
+
+        $nipSession = trim((string) session()->get('nip'));
+        $target = match ($role) {
+            'admin'  => '/dashboard/admin',
+            'kepala' => '/dashboard/kepala',
+            default  => ($nipSession !== '' ? '/pegawai/profil/' . urlencode($nipSession) : '/login'),
+        };
+
+        return redirect()->to($target)->with('error', $featureLabel . ' sementara hanya dapat diakses oleh Super Admin.');
+    }
+
+    /**
      * Pastikan role pegawai hanya membuka data miliknya sendiri.
      */
     protected function guardEmployeeViewAccess(string $targetNip, string $routePrefix): ?RedirectResponse

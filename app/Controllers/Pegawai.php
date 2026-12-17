@@ -2,6 +2,7 @@
 
 namespace App\Controllers;
 
+use App\Libraries\CutiQuotaCalculator;
 use App\Models\PegawaiModel;
 use App\Models\RiwayatStatusModel;
 
@@ -134,11 +135,14 @@ class Pegawai extends BaseController
             }
         }
 
+        $cutiInfo = (new CutiQuotaCalculator())->hitungUntukPegawai($data, (int) date('Y'));
+
         return view('pegawai/profil', [
             'data'          => $data,
             'nip'           => $nip,
             'usia'          => $usia,
             'kgb'           => $kgb,
+            'cutiInfo'      => $cutiInfo,
             'events'        => json_encode($events, JSON_UNESCAPED_UNICODE),
             'penugasanList' => $penugasanList,
             'rekapPegawai'  => $rekapPegawai,

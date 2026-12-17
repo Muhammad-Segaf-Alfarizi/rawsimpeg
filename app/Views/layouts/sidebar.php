@@ -91,6 +91,16 @@ $cur  = service('uri')->getSegments();
         </div>
         <?php if ($role === 'super_admin'): ?>
         <div class="nav-item">
+            <a href="<?= base_url('surat-kehadiran') ?>" class="nav-link-custom <?= (in_array('surat-kehadiran', $cur)) ? 'active' : '' ?>">
+                <span class="nav-icon"><i class="fas fa-user-clock"></i></span> Surat Kehadiran
+            </a>
+        </div>
+        <div class="nav-item">
+            <a href="<?= base_url('surat-cuti') ?>" class="nav-link-custom <?= (in_array('surat-cuti', $cur)) ? 'active' : '' ?>">
+                <span class="nav-icon"><i class="fas fa-calendar-minus"></i></span> Surat Cuti
+            </a>
+        </div>
+        <div class="nav-item">
             <a href="<?= base_url('draft-surat') ?>" class="nav-link-custom <?= (in_array('draft-surat', $cur)) ? 'active' : '' ?>">
                 <span class="nav-icon"><i class="fas fa-file-word"></i></span> Draft Surat
             </a>

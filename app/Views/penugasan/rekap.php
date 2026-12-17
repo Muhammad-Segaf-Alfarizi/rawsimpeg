@@ -15,10 +15,20 @@ $pairs = [
     ['jml_panitia_tugas', 'jml_panitia_hari', 'jml'], ['jml_peserta_tugas', 'jml_peserta_hari', 'jml'],
 ];
 
-$totals = ['total_kegiatan' => 0, 'total_hari' => 0];
+$cutiQuotaMap = $cutiQuotaMap ?? [];
+$totals = ['total_kegiatan' => 0, 'total_hari' => 0, 'cuti_hak' => 0, 'cuti_terpakai' => 0, 'cuti_sisa' => 0];
 foreach ($pairs as [$t, $hr]) { $totals[$t] = 0; $totals[$hr] = 0; }
 foreach ($matriks as $r) {
-    foreach ($totals as $key => $_) $totals[$key] += (int) ($r[$key] ?? 0);
+    foreach ($totals as $key => $_) {
+        if (str_starts_with($key, 'cuti_')) continue;
+        $totals[$key] += (int) ($r[$key] ?? 0);
+    }
+    $cqRow = $cutiQuotaMap[$r['nip'] ?? ''] ?? null;
+    if ($cqRow) {
+        $totals['cuti_hak']      += (int) ($cqRow['total_hak_cuti_tahunan'] ?? 0);
+        $totals['cuti_terpakai'] += (int) ($cqRow['terpakai_cuti_tahunan'] ?? 0);
+        $totals['cuti_sisa']     += (int) ($cqRow['sisa_cuti_tahunan'] ?? 0);
+    }
 }
 
 // Kolom kategori: kosong jika 0 (seperti Excel); kolom Jumlah: tampilkan 0
@@ -41,8 +51,14 @@ $cell = static fn ($v, bool $zero = false): string => ((int) $v === 0) ? ($zero 
     .tbl-rekap thead .g-pan { box-shadow:inset 0 -2px 0 #a78bfa; }
     .tbl-rekap thead .g-fas { box-shadow:inset 0 -2px 0 var(--success); }
     .tbl-rekap thead .g-pes { box-shadow:inset 0 -2px 0 var(--warning); }
-    .tbl-rekap thead .g-jml { box-shadow:inset 0 -2px 0 var(--accent); }
-    .tbl-rekap thead .g-tot { box-shadow:inset 0 -2px 0 var(--text-muted); }
+    .tbl-rekap thead .g-jml  { box-shadow:inset 0 -2px 0 var(--accent); }
+    .tbl-rekap thead .g-tot  { box-shadow:inset 0 -2px 0 var(--text-muted); }
+    .tbl-rekap thead .g-cuti { box-shadow:inset 0 -2px 0 #14b8a6; }
+    .tbl-rekap td.ct-hak     { color:var(--text-primary); font-weight:600; background:rgba(20,184,166,0.04); }
+    .tbl-rekap td.ct-pakai   { color:var(--warning); font-weight:600; background:rgba(20,184,166,0.04); }
+    .tbl-rekap td.ct-sisa    { color:#14b8a6; font-weight:800; background:rgba(20,184,166,0.08); }
+    .tbl-rekap td.ct-sisa.low { color:var(--warning); }
+    .tbl-rekap td.ct-sisa.zero { color:var(--danger); }
     .tbl-rekap thead .sub   { font-size:10.5px; color:var(--text-muted); font-weight:500; }
     .tbl-rekap thead .lvl4  { font-size:10px; color:var(--text-muted); font-weight:500; min-width:58px; }
     .tbl-rekap td { color:var(--text-secondary); }
@@ -72,7 +88,10 @@ $cell = static fn ($v, bool $zero = false): string => ((int) $v === 0) ? ($zero 
 <div class="card-dark">
     <div class="card-header-dark">
         <h5><i class="fas fa-chart-bar header-icon"></i> Rekapitulasi Penugasan SDM <?= $tahunAktif ?></h5>
-        <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+            <a href="<?= base_url('rekap-cuti?tahun=' . $tahunAktif) ?>" class="btn-info-dark btn-sm-custom">
+                <i class="fas fa-umbrella-beach"></i> Detail Sisa Cuti ASN
+            </a>
             <div class="pg-search" style="min-width:260px;">
                 <i class="fas fa-search"></i>
                 <input type="text" id="inputCariRekap" class="form-control-dark sm" placeholder="Cari nama atau NIP...">
@@ -91,7 +110,8 @@ $cell = static fn ($v, bool $zero = false): string => ((int) $v === 0) ? ($zero 
                         <th colspan="2" rowspan="3" class="g-fas sep">Fasilitator</th>
                         <th colspan="4" class="g-pes sep">Peserta</th>
                         <th colspan="8" rowspan="2" class="g-jml sep">Jumlah</th>
-                        <th colspan="3" rowspan="3" class="g-tot">Total</th>
+                        <th colspan="3" rowspan="3" class="g-tot sep">Total</th>
+                        <th colspan="3" rowspan="3" class="g-cuti">Cuti Tahunan</th>
                     </tr>
                     <tr>
                         <th colspan="2" class="g-dl">Zona 1</th>
@@ -120,7 +140,10 @@ $cell = static fn ($v, bool $zero = false): string => ((int) $v === 0) ? ($zero 
                         <?php endforeach; ?>
                         <th class="lvl4">Total<br>Kegiatan</th>
                         <th class="lvl4">Total<br>Hari</th>
-                        <th class="lvl4">Detail</th>
+                        <th class="lvl4 sep">Detail</th>
+                        <th class="lvl4">Hak</th>
+                        <th class="lvl4">Terpakai</th>
+                        <th class="lvl4">Sisa</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -141,8 +164,33 @@ $cell = static fn ($v, bool $zero = false): string => ((int) $v === 0) ? ($zero 
                         <?php endforeach; ?>
                         <td class="gt"><?= (int) $r['total_kegiatan'] ?></td>
                         <td class="gh"><?= (int) $r['total_hari'] ?></td>
-                        <td>
+                        <td class="sep">
                             <button type="button" class="btn-info-dark btn-sm-custom" data-audit="<?= esc($r['nip']) ?>"><i class="fas fa-search-plus"></i> Detail</button>
+                        </td>
+                        <?php
+                            $cq = $cutiQuotaMap[$r['nip']] ?? null;
+                            $cHak   = (int) ($cq['total_hak_cuti_tahunan'] ?? 0);
+                            $cPakai = (int) ($cq['terpakai_cuti_tahunan'] ?? 0);
+                            $cSisa  = (int) ($cq['sisa_cuti_tahunan'] ?? 0);
+                            $cCb    = (int) ($cq['tambahan_cuti_bersama'] ?? 0);
+                            $sisaCls = $cSisa <= 0 ? ' zero' : ($cSisa <= 3 ? ' low' : '');
+                            $hakTip  = $cq
+                                ? sprintf(
+                                    '%s · Hak Dasar: %d, Carry-Over: %d, Pengganti Cuti Bersama: +%d',
+                                    $cq['status_pegawai'] ?? 'ASN',
+                                    (int) ($cq['hak_dasar'] ?? 0),
+                                    (int) ($cq['carry_over_total'] ?? 0),
+                                    $cCb
+                                )
+                                : '';
+                        ?>
+                        <td class="ct-hak" title="<?= esc($hakTip) ?>">
+                            <?= $cq ? $cHak : '—' ?>
+                            <?php if ($cCb > 0): ?><sup style="color:#14b8a6;font-weight:800;">+<?= $cCb ?></sup><?php endif; ?>
+                        </td>
+                        <td class="ct-pakai"><?= $cq ? $cPakai : '—' ?></td>
+                        <td class="ct-sisa<?= $sisaCls ?>" title="Klik tab Rekap Cuti untuk rincian lengkap">
+                            <?= $cq ? $cSisa : '—' ?>
                         </td>
                     </tr>
                 <?php endforeach; ?>
@@ -156,7 +204,10 @@ $cell = static fn ($v, bool $zero = false): string => ((int) $v === 0) ? ($zero 
                         <?php endforeach; ?>
                         <td style="color:var(--success);"><?= $totals['total_kegiatan'] ?></td>
                         <td style="color:var(--info);"><?= $totals['total_hari'] ?></td>
-                        <td></td>
+                        <td class="sep"></td>
+                        <td style="color:var(--text-primary);"><?= $totals['cuti_hak'] ?></td>
+                        <td style="color:var(--warning);"><?= $totals['cuti_terpakai'] ?></td>
+                        <td style="color:#14b8a6;"><?= $totals['cuti_sisa'] ?></td>
                     </tr>
                 </tfoot>
             </table>

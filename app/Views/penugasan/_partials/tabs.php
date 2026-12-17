@@ -15,9 +15,10 @@ if (! in_array($__tahunAktif, $__availableYears, true)) {
 }
 
 $__tabs = [
-    'kode_sdm' => ['url' => 'kegiatan',         'icon' => 'fa-clipboard-list', 'label' => 'Kode dan SDM'],
-    'jadwal'   => ['url' => 'jadwal-penugasan', 'icon' => 'fa-calendar-check', 'label' => 'Jadwal'],
-    'rekap'    => ['url' => 'rekap-penugasan',  'icon' => 'fa-chart-bar',      'label' => 'Rekap'],
+    'kode_sdm'   => ['url' => 'kegiatan',         'icon' => 'fa-clipboard-list', 'label' => 'Kode dan SDM'],
+    'jadwal'     => ['url' => 'jadwal-penugasan', 'icon' => 'fa-calendar-check', 'label' => 'Jadwal'],
+    'rekap'      => ['url' => 'rekap-penugasan',  'icon' => 'fa-chart-bar',      'label' => 'Rekap'],
+    'rekap_cuti' => ['url' => 'rekap-cuti',       'icon' => 'fa-umbrella-beach', 'label' => 'Rekap Cuti'],
 ];
 $__currentTabUrl = $__tabs[$__tab]['url'] ?? 'kegiatan';
 $__bulanFilterCur = $bulanFilter ?? null;
@@ -36,9 +37,10 @@ $__yearUrlFor = static function (int $yr) use ($__tab, $__currentTabUrl, $__bula
     return base_url($__currentTabUrl . '?' . http_build_query($params));
 };
 $__hints = [
-    'kode_sdm' => $__canEdit ? 'Gunakan tombol Kelola SDM untuk menambah atau menghapus pegawai per kegiatan.' : 'Daftar kegiatan dan rincian SDM sesuai sheet Kode dan SDM.',
-    'jadwal'   => $__canEdit ? 'Klik sel tanggal untuk menambah, mengubah, atau menghapus penugasan.' : 'Arahkan kursor ke sel berwarna untuk melihat detail kegiatan.',
-    'rekap'    => 'Dihitung otomatis dari Kode dan SDM &amp; Jadwal. Klik nama pegawai untuk rincian kode.',
+    'kode_sdm'   => $__canEdit ? 'Gunakan tombol Kelola SDM untuk menambah atau menghapus pegawai per kegiatan.' : 'Daftar kegiatan dan rincian SDM sesuai sheet Kode dan SDM.',
+    'jadwal'     => $__canEdit ? 'Klik sel tanggal untuk menambah, mengubah, atau menghapus penugasan.' : 'Arahkan kursor ke sel berwarna untuk melihat detail kegiatan.',
+    'rekap'      => 'Dihitung otomatis dari Kode dan SDM &amp; Jadwal. Klik nama pegawai untuk rincian kode.',
+    'rekap_cuti' => 'Hak &amp; sisa cuti ASN dihitung otomatis dari masa kerja, riwayat cuti, dan penugasan Kode &amp; SDM saat Cuti Bersama.',
 ];
 $tabs_hint = $__hints[$__tab] ?? '';
 ?>

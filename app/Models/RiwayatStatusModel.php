@@ -7,11 +7,13 @@ use CodeIgniter\Model;
 class RiwayatStatusModel extends Model
 {
     public const JENIS_CUTI_OPTIONS = [
-        'Cuti Sakit',
-        'Cuti Izin',
-        'Cuti Alasan Penting',
         'Cuti Tahunan',
+        'Cuti Besar',
+        'Cuti Sakit',
         'Cuti Melahirkan',
+        'Cuti Alasan Penting',
+        'Cuti di Luar Tanggungan Negara',
+        'Cuti Izin',
         'Tugas Kedinasan Lain',
     ];
 

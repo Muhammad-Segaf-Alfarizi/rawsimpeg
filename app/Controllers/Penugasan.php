@@ -2,7 +2,9 @@
 
 namespace App\Controllers;
 
+use App\Libraries\CutiQuotaCalculator;
 use App\Libraries\GDriveLibrary;
+use App\Models\CutiSaldoModel;
 use App\Models\KegiatanModel;
 use App\Models\PenugasanModel;
 use App\Models\PegawaiModel;
@@ -110,6 +112,9 @@ class Penugasan extends BaseController
         $kegiatanList = $this->kegiatanModel->where('tahun', $tahunAktif)->orderBy('CAST(kode_kegiatan AS UNSIGNED)', 'ASC')->findAll();
         $pegawaiAll   = $this->pegawaiModel->orderBy('COALESCE(no_urut_rekap, 9999)', 'ASC', false)->orderBy('id', 'ASC')->findAll();
         $cutiList     = $this->riwayatModel->getDaftarCuti(null, null, $tahunAktif);
+        $cutiCalc     = new CutiQuotaCalculator();
+        $cutiQuotaMap = $cutiCalc->hitungSemuaPegawai($tahunAktif, $pegawaiAll);
+        $nonWorking   = array_keys($cutiCalc->getNonWorkingDateMap($tahunAktif));
 
         return view('penugasan/jadwal', [
             'page_title'       => 'Matriks Jadwal Penugasan SDM ' . $tahunAktif,
@@ -121,6 +126,8 @@ class Penugasan extends BaseController
             'kegiatanList'     => $kegiatanList,
             'pegawaiAll'       => $pegawaiAll,
             'cutiList'         => $cutiList,
+            'cutiQuotaMap'     => $cutiQuotaMap,
+            'nonWorkingDates'  => $nonWorking,
             'jenisCutiOptions' => RiwayatStatusModel::JENIS_CUTI_OPTIONS,
             'kabKotaMap'       => getAllKabKota(),
             'aliasMap'         => getAliasPegawai(),
@@ -142,6 +149,7 @@ class Penugasan extends BaseController
         $matriks      = $this->penugasanModel->getMatriksRekap($tahunAktif);
         $kegiatanList = $this->kegiatanModel->where('tahun', $tahunAktif)->orderBy('CAST(kode_kegiatan AS UNSIGNED)', 'ASC')->findAll();
         $cutiList     = $this->riwayatModel->getDaftarCuti(null, null, $tahunAktif);
+        $cutiQuotaMap = (new CutiQuotaCalculator())->hitungSemuaPegawai($tahunAktif);
 
         return view('penugasan/rekap', [
             'page_title'     => 'Rekapitulasi Penugasan SDM BGTK ' . $tahunAktif,
@@ -152,9 +160,157 @@ class Penugasan extends BaseController
             'matriks'        => $matriks,
             'kegiatanList'   => $kegiatanList,
             'cutiList'       => $cutiList,
+            'cutiQuotaMap'   => $cutiQuotaMap,
             'kabKotaMap'     => getAllKabKota(),
             'role'           => $role,
             'back_url'       => $this->getDashboardUrl($role),
+        ]);
+    }
+
+    // ─── 4. HALAMAN REKAP & PERHITUNGAN SISA CUTI ASN (/rekap-cuti) ─────────────
+    public function rekapCuti()
+    {
+        $role = (string) session()->get('role');
+        ['tahunAktif' => $tahunAktif, 'availableYears' => $availableYears] = $this->resolveTahunFilter();
+
+        $this->kegiatanModel->syncAutoDoneStatuses();
+        $pegawaiAll   = $this->pegawaiModel->orderBy('COALESCE(no_urut_rekap, 9999)', 'ASC', false)->orderBy('id', 'ASC')->findAll();
+        $saldoModel   = new CutiSaldoModel();
+        $kalenderList = $saldoModel->getKalenderTahun($tahunAktif);
+        $calculator   = new CutiQuotaCalculator();
+        $cutiQuotaMap = $calculator->hitungSemuaPegawai($tahunAktif, $pegawaiAll);
+
+        $totalPegawai          = count($cutiQuotaMap);
+        $pegawaiDapatPengganti = 0;
+        $totalTambahanCb       = 0;
+        $totalTerpakaiTahunan  = 0;
+        $totalSisaTahunan      = 0;
+        $totalHakTahunan       = 0;
+
+        foreach ($cutiQuotaMap as $q) {
+            if ((int) ($q['tambahan_cuti_bersama'] ?? 0) > 0) {
+                $pegawaiDapatPengganti++;
+                $totalTambahanCb += (int) $q['tambahan_cuti_bersama'];
+            }
+            $totalHakTahunan      += (int) ($q['total_hak_cuti_tahunan'] ?? 0);
+            $totalTerpakaiTahunan += (int) ($q['terpakai_cuti_tahunan'] ?? 0);
+            $totalSisaTahunan     += (int) ($q['sisa_cuti_tahunan'] ?? 0);
+        }
+
+        return view('penugasan/rekap_cuti', [
+            'page_title'     => 'Rekapitulasi & Sisa Cuti ASN BGTK ' . $tahunAktif,
+            'title_icon'     => 'fas fa-umbrella-beach',
+            'active_tab'     => 'rekap_cuti',
+            'tahunAktif'     => $tahunAktif,
+            'availableYears' => $availableYears,
+            'pegawaiAll'     => $pegawaiAll,
+            'cutiQuotaMap'   => $cutiQuotaMap,
+            'kalenderList'   => $kalenderList,
+            'summaryStats'   => [
+                'total_pegawai'           => $totalPegawai,
+                'pegawai_dapat_pengganti' => $pegawaiDapatPengganti,
+                'total_tambahan_cb'       => $totalTambahanCb,
+                'total_hak_tahunan'       => $totalHakTahunan,
+                'total_terpakai_tahunan'  => $totalTerpakaiTahunan,
+                'total_sisa_tahunan'      => $totalSisaTahunan,
+                'rata_sisa_tahunan'       => $totalPegawai > 0 ? round($totalSisaTahunan / $totalPegawai, 1) : 0,
+            ],
+            'role'           => $role,
+            'back_url'       => $this->getDashboardUrl($role),
+        ]);
+    }
+
+    public function simpanSaldoCuti()
+    {
+        $nip   = trim((string) $this->request->getPost('nip'));
+        $tahun = (int) $this->request->getPost('tahun');
+
+        if ($nip === '' || $tahun < 2000 || $tahun > 2100) {
+            return $this->response->setJSON([
+                'status'  => 'error',
+                'message' => 'NIP pegawai dan tahun saldo wajib diisi dengan benar.',
+            ]);
+        }
+
+        $peg = $this->pegawaiModel->where('nip', $nip)->first();
+        if (! $peg) {
+            return $this->response->setJSON([
+                'status'  => 'error',
+                'message' => 'Data pegawai tidak ditemukan.',
+            ]);
+        }
+
+        $sisaN1Raw = $this->request->getPost('sisa_n1');
+        $sisaN2Raw = $this->request->getPost('sisa_n2');
+
+        $saldoModel = new CutiSaldoModel();
+        $ok = $saldoModel->upsertSaldo([
+            'nip'              => $peg['nip'],
+            'tahun'            => $tahun,
+            'sisa_n1'          => ($sisaN1Raw === null || trim((string) $sisaN1Raw) === '') ? null : (int) $sisaN1Raw,
+            'sisa_n2'          => ($sisaN2Raw === null || trim((string) $sisaN2Raw) === '') ? null : (int) $sisaN2Raw,
+            'ditangguhkan_n1'  => ! empty($this->request->getPost('ditangguhkan_n1')) ? 1 : 0,
+            'penyesuaian_hari' => (int) ($this->request->getPost('penyesuaian_hari') ?? 0),
+            'catatan'          => trim((string) ($this->request->getPost('catatan') ?? '')),
+            'updated_by'       => (string) (session()->get('nip') ?? ''),
+        ]);
+
+        if (! $ok) {
+            return $this->response->setJSON([
+                'status'  => 'error',
+                'message' => 'Gagal menyimpan penyesuaian saldo cuti pegawai.',
+            ]);
+        }
+
+        return $this->response->setJSON([
+            'status'  => 'ok',
+            'message' => "Saldo carry-over & penyesuaian cuti {$peg['nama']} ({$tahun}) berhasil disimpan.",
+        ]);
+    }
+
+    public function simpanHariLibur()
+    {
+        $tanggal    = trim((string) $this->request->getPost('tanggal'));
+        $jenis      = trim((string) $this->request->getPost('jenis'));
+        $keterangan = trim((string) $this->request->getPost('keterangan'));
+
+        if ($tanggal === '' || strtotime($tanggal) === false) {
+            return $this->response->setJSON([
+                'status'  => 'error',
+                'message' => 'Tanggal libur atau cuti bersama wajib diisi dengan format valid.',
+            ]);
+        }
+
+        $saldoModel = new CutiSaldoModel();
+        $ok = $saldoModel->simpanTanggalLibur($tanggal, $jenis, $keterangan);
+
+        if (! $ok) {
+            return $this->response->setJSON([
+                'status'  => 'error',
+                'message' => 'Gagal menyimpan tanggal ke kalender libur/cuti bersama.',
+            ]);
+        }
+
+        $labelJenis = ($jenis === 'cuti_bersama') ? 'Cuti Bersama ASN' : 'Hari Libur Nasional';
+        return $this->response->setJSON([
+            'status'  => 'ok',
+            'message' => "{$labelJenis} ({$tanggal}) berhasil disimpan.",
+        ]);
+    }
+
+    public function hapusHariLibur(int $id)
+    {
+        $saldoModel = new CutiSaldoModel();
+        if (! $saldoModel->hapusTanggalLibur($id)) {
+            return $this->response->setJSON([
+                'status'  => 'error',
+                'message' => 'Gagal menghapus tanggal dari kalender.',
+            ]);
+        }
+
+        return $this->response->setJSON([
+            'status'  => 'ok',
+            'message' => 'Tanggal berhasil dihapus dari kalender.',
         ]);
     }
 
@@ -822,6 +978,20 @@ class Penugasan extends BaseController
             ]);
         }
 
+        $validasi = (new CutiQuotaCalculator())->validasiPengajuanCuti(
+            $peg,
+            $jenisCuti,
+            $tglMulai,
+            $tglSelesai,
+            $idCuti > 0 ? $idCuti : null
+        );
+        if (! $validasi['ok']) {
+            return $this->response->setJSON([
+                'status'  => 'error',
+                'message' => $validasi['message'],
+            ]);
+        }
+
         $this->riwayatModel->ensureSchema();
 
         $payload = [
@@ -846,11 +1016,18 @@ class Penugasan extends BaseController
             $msg = "Data {$jenisCuti} untuk {$peg['nama']} ({$tglMulai} s.d. {$tglSelesai}) berhasil disimpan.";
         }
 
+        if (! empty($validasi['warning'])) {
+            $msg .= ' ' . $validasi['warning'];
+        }
+
         return $this->response->setJSON([
-            'status'    => 'ok',
-            'id_cuti'   => $idCuti,
-            'message'   => $msg,
-            'cuti_list' => $this->riwayatModel->getDaftarCuti(null, null, $this->getRequestTahunFilter()),
+            'status'        => 'ok',
+            'id_cuti'       => $idCuti,
+            'message'       => $msg,
+            'warning'       => $validasi['warning'] ?? '',
+            'hari_kerja'    => (int) ($validasi['hari_kerja'] ?? 0),
+            'hari_kalender' => (int) ($validasi['hari_kalender'] ?? 0),
+            'cuti_list'     => $this->riwayatModel->getDaftarCuti(null, null, $this->getRequestTahunFilter()),
         ]);
     }
 

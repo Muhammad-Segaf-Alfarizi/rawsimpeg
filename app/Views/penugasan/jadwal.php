@@ -279,7 +279,7 @@ $qs = static fn (array $over): string => base_url('jadwal-penugasan?' . http_bui
                                     <i class="fas fa-search"></i>
                                     <input type="text" id="filterCutiPegawai" class="form-control-dark sm" placeholder="Ketik nama pegawai untuk memfilter..." oninput="filterOpsiPegawaiCuti(this.value)">
                                 </div>
-                                <select name="nip" id="cutiSelectNip" class="form-control-dark sm" required>
+                                <select name="nip" id="cutiSelectNip" class="form-control-dark sm" onchange="updateInfoKuotaFormCuti()" required>
                                     <option value="">— Pilih pegawai —</option>
                                     <?php foreach ($pegawaiAll as $idx => $p): ?>
                                         <option value="<?= esc($p['nip']) ?>" data-nama="<?= esc(strtolower($p['nama'])) ?>">#<?= $urutByNip[$p['nip']] ?? ($idx + 1) ?> — <?= esc($p['nama']) ?></option>
@@ -288,7 +288,7 @@ $qs = static fn (array $over): string => base_url('jadwal-penugasan?' . http_bui
                             </div>
                             <div class="col-lg-4 form-group">
                                 <label class="form-label-dark">Jenis Cuti / Tugas *</label>
-                                <select name="jenis_cuti" id="cutiJenis" class="form-control-dark sm" required>
+                                <select name="jenis_cuti" id="cutiJenis" class="form-control-dark sm" onchange="hitungHariFormCuti(); updateInfoKuotaFormCuti();" required>
                                     <?php foreach ($jenisCutiOptions as $jOpt): ?>
                                         <option value="<?= esc($jOpt) ?>"><?= esc($jOpt) ?></option>
                                     <?php endforeach; ?>
@@ -297,10 +297,11 @@ $qs = static fn (array $over): string => base_url('jadwal-penugasan?' . http_bui
                             <div class="col-lg-3 form-group">
                                 <label class="form-label-dark">Durasi</label>
                                 <div style="padding-top:4px;">
-                                    <span class="badge-custom badge-warning" style="padding:8px 12px;font-size:12px;"><i class="fas fa-calendar-day"></i> <span id="labelHariFormCuti">1 hari</span></span>
+                                    <span class="badge-custom badge-warning" style="padding:8px 12px;font-size:12px;"><i class="fas fa-calendar-day"></i> <span id="labelHariFormCuti">1 hari kerja</span></span>
                                 </div>
                             </div>
                         </div>
+                        <div id="infoKuotaFormCuti" style="display:none;margin-bottom:10px;padding:8px 12px;border-radius:var(--radius-sm);background:rgba(20,184,166,0.10);border:1px solid rgba(20,184,166,0.30);font-size:12px;color:var(--text-primary);"></div>
                         <div class="row" style="align-items:flex-end;">
                             <div class="col-md-3 form-group" style="margin-bottom:0;">
                                 <label class="form-label-dark">Tanggal Mulai Cuti *</label>
@@ -320,8 +321,9 @@ $qs = static fn (array $over): string => base_url('jadwal-penugasan?' . http_bui
                             </div>
                         </div>
                     </form>
-                    <div style="margin-top:10px;font-size:11.5px;color:var(--text-muted);">
-                        <i class="fas fa-info-circle" style="color:var(--warning);"></i> Pegawai yang sedang dalam masa cuti / tugas kedinasan lain secara otomatis <strong>tidak dapat ditugaskan</strong> untuk kegiatan pada halaman Kode &amp; SDM maupun Matriks Jadwal.
+                    <div style="margin-top:10px;font-size:11.5px;color:var(--text-muted);line-height:1.55;">
+                        <i class="fas fa-info-circle" style="color:var(--warning);"></i> Pegawai yang sedang dalam masa cuti / tugas kedinasan lain secara otomatis <strong>tidak dapat ditugaskan</strong> untuk kegiatan pada halaman Kode &amp; SDM maupun Matriks Jadwal.<br>
+                        <i class="fas fa-balance-scale" style="color:#14b8a6;"></i> <strong>Ketentuan Cuti ASN (Buku Saku BGTK Lampung):</strong> Cuti Tahunan dihitung berdasarkan <strong>hari kerja efektif</strong> (mengecualikan Sabtu–Minggu, Libur Nasional &amp; Cuti Bersama); Cuti Besar, CLTN, dan Cuti Alasan Penting hanya berlaku bagi PNS. <a href="<?= base_url('rekap-cuti?tahun=' . $tahunAktif) ?>" style="color:var(--accent-light);font-weight:600;">Lihat Rekap Sisa Cuti ASN →</a>
                     </div>
                 </div>
                 <?php endif; ?>
@@ -378,6 +380,8 @@ $qs = static fn (array $over): string => base_url('jadwal-penugasan?' . http_bui
 const JW_ROWS    = <?= json_encode($rows, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;
 const JW_KEG     = <?= json_encode($kegById, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;
 let   JW_CUTI    = <?= json_encode($cutiList ?? [], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;
+const JW_NON_WORKING = new Set(<?= json_encode($nonWorkingDates ?? [], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>);
+const JW_CUTI_QUOTA  = <?= json_encode($cutiQuotaMap ?? [], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;
 const JW_TAHUN   = <?= $tahunAktif ?>;
 const JW_BULAN   = <?= json_encode($bulanFilter) ?>;
 const JW_EDIT    = <?= $canEdit ? 'true' : 'false' ?>;
@@ -536,12 +540,30 @@ wrap.addEventListener('click', e => {
     if (info) { tip.style.display = 'none'; klikSelJadwal(info.r, info.day.key, info.tasks, info.cutis); }
 });
 
+function jwHitungHariKerja(m, s) {
+    if (!m || !s) return 0;
+    const d1 = new Date(m + 'T00:00:00');
+    const d2 = new Date(s + 'T00:00:00');
+    if (isNaN(d1) || isNaN(d2) || d2 < d1) return 0;
+    let cnt = 0, guard = 0;
+    const cur = new Date(d1);
+    while (cur <= d2 && guard < 400) {
+        guard++;
+        const dow = cur.getDay();
+        const key = `${cur.getFullYear()}-${String(cur.getMonth() + 1).padStart(2, '0')}-${String(cur.getDate()).padStart(2, '0')}`;
+        if (dow !== 0 && dow !== 6 && !JW_NON_WORKING.has(key)) cnt++;
+        cur.setDate(cur.getDate() + 1);
+    }
+    return cnt;
+}
+
 // ── Modal Cuti & Tugas Kedinasan Lain ───────────────────────────────
 function bukaModalCuti(prefillNip = '', prefillDate = '') {
     if (JW_EDIT) {
         resetFormCuti();
         if (prefillNip) {
             document.getElementById('cutiSelectNip').value = prefillNip;
+            updateInfoKuotaFormCuti();
         }
         if (prefillDate) {
             document.getElementById('cutiTglMulai').value = prefillDate;
@@ -571,7 +593,12 @@ function renderTabelDaftarCuti() {
     tbody.innerHTML = filtered.map((c, idx) => {
         const jns = c.jenis_cuti || 'Cuti';
         const tSelesai = c.tanggal_selesai || c.tanggal_mulai;
-        const hari = pgHitungHari(c.tanggal_mulai, tSelesai);
+        const hariKal = pgHitungHari(c.tanggal_mulai, tSelesai);
+        const hariKerja = jwHitungHariKerja(c.tanggal_mulai, tSelesai);
+        const isTahunan = jns.toLowerCase() === 'cuti tahunan';
+        const durasiHtml = isTahunan
+            ? `${hariKerja} hk<br><small style="color:var(--text-muted);font-weight:400;">(${hariKal} kal)</small>`
+            : `${hariKal} hr`;
         return `<tr>
             <td style="text-align:center;color:var(--text-muted);">${idx + 1}</td>
             <td><span style="color:var(--text-primary);font-weight:600;">${h(c.nama_pegawai || c.nip)}</span><br><small style="color:var(--text-muted);font-family:monospace;">${h(c.nip)}</small></td>
@@ -579,7 +606,7 @@ function renderTabelDaftarCuti() {
             <td style="color:var(--text-secondary);">${h(c.keterangan || '-')}</td>
             <td style="text-align:center;font-size:12px;">${h(c.tanggal_mulai)}</td>
             <td style="text-align:center;font-size:12px;">${h(tSelesai)}</td>
-            <td style="text-align:center;color:var(--text-primary);font-weight:700;">${hari}</td>
+            <td style="text-align:center;color:var(--text-primary);font-weight:700;">${durasiHtml}</td>
             ${JW_EDIT ? `<td style="text-align:center;">
                 <div style="display:flex;gap:5px;justify-content:center;">
                     <button type="button" class="btn-warning-dark btn-sm-custom" title="Edit Cuti" onclick="isiFormEditCuti(${Number(c.id)})"><i class="fas fa-edit"></i></button>
@@ -612,12 +639,36 @@ function filterOpsiPegawaiCuti(keyword) {
         opt.hidden = !vis;
         if (vis && !first) first = opt.value;
     });
-    if (q && first) sel.value = first;
+    if (q && first) { sel.value = first; updateInfoKuotaFormCuti(); }
+}
+
+function updateInfoKuotaFormCuti() {
+    const box = document.getElementById('infoKuotaFormCuti');
+    if (!box) return;
+    const nip = document.getElementById('cutiSelectNip')?.value || '';
+    const q = nip ? JW_CUTI_QUOTA[nip] : null;
+    if (!q) { box.style.display = 'none'; box.innerHTML = ''; return; }
+    const cbNote = Number(q.tambahan_cuti_bersama || 0) > 0
+        ? ` (termasuk <strong>+${q.tambahan_cuti_bersama} pengganti Cuti Bersama</strong> dari SPT)`
+        : '';
+    const extraNote = q.ambil_cuti_besar
+        ? ' · <span style="color:#f87171;">Hak Cuti Tahunan gugur karena mengambil Cuti Besar.</span>'
+        : (Number(q.kuota_khusus_pppk_mendesak || 0) > 0
+            ? ` · <span style="color:var(--warning);">PPPK &lt;1 thn: kuota khusus alasan mendesak ${q.sisa_khusus_pppk}/${q.kuota_khusus_pppk_mendesak} hari kerja.</span>`
+            : '');
+    box.innerHTML = `<i class="fas fa-id-badge" style="color:#14b8a6;margin-right:6px;"></i><strong>${h(q.status_pegawai || 'ASN')}</strong> · Masa kerja: <strong>${h(q.masa_kerja_teks || '-')}</strong> · Sisa Cuti Tahunan ${JW_TAHUN}: <strong style="color:#14b8a6;">${Number(q.sisa_cuti_tahunan || 0)} dari ${Number(q.total_hak_cuti_tahunan || 0)} hari kerja</strong>${cbNote}${extraNote}`;
+    box.style.display = 'block';
 }
 
 function hitungHariFormCuti() {
-    const n = pgHitungHari(document.getElementById('cutiTglMulai').value, document.getElementById('cutiTglSelesai').value);
-    document.getElementById('labelHariFormCuti').textContent = n + ' hari';
+    const m = document.getElementById('cutiTglMulai').value;
+    const s = document.getElementById('cutiTglSelesai').value;
+    const jns = (document.getElementById('cutiJenis')?.value || '').toLowerCase();
+    const kal = pgHitungHari(m, s);
+    const hk  = jwHitungHariKerja(m, s);
+    document.getElementById('labelHariFormCuti').textContent = (jns === 'cuti tahunan')
+        ? `${hk} hari kerja (${kal} kal)`
+        : `${kal} hari kalender (${hk} hk)`;
 }
 
 function resetFormCuti() {
@@ -631,6 +682,7 @@ function resetFormCuti() {
     document.getElementById('cutiTglSelesai').value = today;
     document.getElementById('cutiKeterangan').value = '';
     hitungHariFormCuti();
+    updateInfoKuotaFormCuti();
     document.getElementById('judulFormCuti').innerHTML = '<i class="fas fa-plus-circle"></i> Tambah Cuti / Tugas Kedinasan Lain';
     document.getElementById('btnSubmitCuti').innerHTML = '<i class="fas fa-save"></i> Simpan';
     document.getElementById('btnBatalEditCuti').style.display = 'none';
@@ -648,6 +700,7 @@ function isiFormEditCuti(id) {
     document.getElementById('cutiTglSelesai').value = c.tanggal_selesai || c.tanggal_mulai || '';
     document.getElementById('cutiKeterangan').value = c.keterangan || '';
     hitungHariFormCuti();
+    updateInfoKuotaFormCuti();
     document.getElementById('judulFormCuti').innerHTML = `<i class="fas fa-edit" style="color:var(--warning);"></i> Edit Cuti — ${h(c.nama_pegawai || c.nip)}`;
     document.getElementById('btnSubmitCuti').innerHTML = '<i class="fas fa-save"></i> Perbarui';
     document.getElementById('btnBatalEditCuti').style.display = '';

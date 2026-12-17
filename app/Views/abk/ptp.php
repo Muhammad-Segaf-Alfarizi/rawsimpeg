@@ -2,8 +2,16 @@
 <?= $this->section('content') ?>
 
 <?php
-$canEdit         = (bool) ($can_edit ?? false);
-$standarMenitThn = 75000.0; // Standar Waktu Kerja Efektif Tahunan ASN (BKN: 75.000 Menit = 1.250 Jam / Tahun)
+$mode                  = $mode ?? 'ptp';
+$isPtpMode             = ($mode === 'ptp');
+$profile               = $profile ?? ($ptpProfile ?? []);
+$navList               = $navList ?? ($ptpNavList ?? []);
+$navLabel              = $navLabel ?? ($isPtpMode ? 'Pindah Cepat Pegawai JF PTP (18 Orang)' : 'Pindah Cepat Pegawai Non-PTP');
+$saveUrl               = $saveUrl ?? base_url('abk/simpan-ptp/' . urlencode($nip));
+$allowEditTemplateText = (bool) ($allowEditTemplateText ?? ! $isPtpMode);
+$defaultTambahanKat    = $defaultTambahanKat ?? ($isPtpMode ? 'D. Keterlibatan di Tim Pendukung Internal — Tugas Tambahan' : 'Tugas Tambahan');
+$canEdit               = (bool) ($can_edit ?? false);
+$standarMenitThn       = 75000.0; // Standar Waktu Kerja Efektif Tahunan ASN (BKN: 75.000 Menit = 1.250 Jam / Tahun)
 
 $totalMenit = 0.0;
 $jmlAktif   = 0;
@@ -44,8 +52,11 @@ $fmtAngka = static function (float $val, int $maxDec = 2): string {
     if ($val <= 0) {
         return '0';
     }
-    $formatted = number_format($val, $maxDec, ',', '.');
-    return rtrim(rtrim($formatted, '0'), ',');
+    $formatted = number_format($val, max(0, $maxDec), ',', '.');
+    if ($maxDec > 0 && str_contains($formatted, ',')) {
+        $formatted = rtrim(rtrim($formatted, '0'), ',');
+    }
+    return $formatted;
 };
 ?>
 
@@ -69,6 +80,25 @@ $fmtAngka = static function (float $val, int $maxDec = 2): string {
     .abk-uraian-title { font-weight:600; color:var(--text-primary); line-height:1.45; font-size:13.5px; }
     .abk-hint { font-size:11.5px; color:var(--text-muted); margin-top:4px; line-height:1.4; }
     .abk-ket-view { font-size:12px; color:var(--accent-light); margin-top:5px; padding:4px 8px; background:rgba(99,102,241,0.08); border-left:2px solid var(--accent); border-radius:4px; display:inline-block; }
+    .abk-btn-inline-edit {
+        margin-top: 5px;
+        padding: 2px 8px;
+        font-size: 11px;
+        font-weight: 600;
+        border-radius: 4px;
+        border: 1px dashed var(--border-accent);
+        background: transparent;
+        color: var(--accent-light);
+        cursor: pointer;
+    }
+    .abk-btn-inline-edit:hover { background: rgba(99,102,241,0.12); }
+    .abk-inline-editor {
+        margin-top: 8px;
+        padding: 9px 10px;
+        border-radius: var(--radius-sm);
+        background: rgba(99,102,241,0.06);
+        border: 1px solid var(--border-accent);
+    }
     .abk-input-num {
         width: 100%;
         text-align: center;
@@ -140,65 +170,79 @@ $fmtAngka = static function (float $val, int $maxDec = 2): string {
         <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:16px;">
             <div style="flex:1;min-width:260px;">
                 <h4 style="margin:0 0 4px;font-weight:700;color:var(--text-primary);">
-                    <?= esc($pegawai['nama'] ?? $ptpProfile['nama'] ?? $nip) ?>
+                    <?= esc($pegawai['nama'] ?? $profile['nama'] ?? $nip) ?>
                 </h4>
                 <div style="font-size:12.5px;color:var(--text-muted);font-family:monospace;">
-                    NIP: <?= esc($nip) ?> &bull; <?= esc($pegawai['golongan'] ?? '-') ?>
+                    NIP: <?= esc($nip) ?> &bull; <?= esc($pegawai['golongan'] ?? $profile['golongan'] ?? '-') ?>
                 </div>
 
                 <div class="abk-badges">
-                    <span class="badge-custom badge-primary">
-                        <i class="fas fa-user-graduate"></i> <?= esc($ptpProfile['jenjang']) ?> (Grade <?= (int) $ptpProfile['grade'] ?>)
-                    </span>
-                    <?php if (($ptpProfile['peran_fungsional'] ?? '') === 'Koordinator'): ?>
-                        <span class="badge-custom badge-warning">
-                            <i class="fas fa-star"></i> Koordinator Fungsional Pendidikan
+                    <?php if ($isPtpMode): ?>
+                        <span class="badge-custom badge-primary">
+                            <i class="fas fa-user-graduate"></i> <?= esc($profile['jenjang'] ?? 'PTP') ?> (Grade <?= (int) ($profile['grade'] ?? 0) ?>)
                         </span>
-                    <?php endif; ?>
-                    <span class="badge-custom badge-info">
-                        <i class="fas fa-users"></i> <?= esc($ptpProfile['tim_kerja']) ?> (<?= esc($ptpProfile['peran_tim_kerja']) ?>)
-                    </span>
-                    <?php if (! empty($ptpProfile['pipk'])): ?>
-                        <span class="badge-custom badge-secondary"><i class="fas fa-check-double"></i> PIPK: <?= esc($ptpProfile['pipk']) ?></span>
-                    <?php endif; ?>
-                    <?php if (! empty($ptpProfile['sakip'])): ?>
-                        <span class="badge-custom badge-secondary"><i class="fas fa-chart-pie"></i> SAKIP: <?= esc($ptpProfile['sakip']) ?></span>
-                    <?php endif; ?>
-                    <?php if (! empty($ptpProfile['zi_wbk'])): ?>
-                        <span class="badge-custom badge-secondary"><i class="fas fa-shield-alt"></i> ZI WBK: <?= esc($ptpProfile['zi_wbk']) ?></span>
-                    <?php endif; ?>
-                    <?php if (! empty($ptpProfile['spi'])): ?>
-                        <span class="badge-custom badge-secondary"><i class="fas fa-search-dollar"></i> SPI: <?= esc($ptpProfile['spi']) ?></span>
-                    <?php endif; ?>
-                    <?php if (! empty($ptpProfile['ult'])): ?>
-                        <span class="badge-custom badge-secondary"><i class="fas fa-headset"></i> ULT: <?= esc($ptpProfile['ult']) ?></span>
-                    <?php endif; ?>
-                    <?php if (! empty($ptpProfile['mentor_magang'])): ?>
-                        <span class="badge-custom badge-secondary"><i class="fas fa-user-check"></i> <?= esc($ptpProfile['mentor_magang']) ?></span>
-                    <?php endif; ?>
-                    <?php if (! empty($ptpProfile['agen_perubahan'])): ?>
-                        <span class="badge-custom badge-secondary"><i class="fas fa-bolt"></i> <?= esc($ptpProfile['agen_perubahan']) ?></span>
-                    <?php endif; ?>
-                    <?php if (! empty($ptpProfile['anti_gratifikasi'])): ?>
-                        <span class="badge-custom badge-secondary"><i class="fas fa-balance-scale"></i> <?= esc($ptpProfile['anti_gratifikasi']) ?></span>
-                    <?php endif; ?>
-                    <?php if (! empty($ptpProfile['korpri'])): ?>
-                        <span class="badge-custom badge-secondary"><i class="fas fa-ribbon"></i> <?= esc($ptpProfile['korpri']) ?></span>
-                    <?php endif; ?>
-                    <?php if (! empty($ptpProfile['dwp'])): ?>
-                        <span class="badge-custom badge-secondary"><i class="fas fa-female"></i> <?= esc($ptpProfile['dwp']) ?></span>
+                        <?php if (($profile['peran_fungsional'] ?? '') === 'Koordinator'): ?>
+                            <span class="badge-custom badge-warning">
+                                <i class="fas fa-star"></i> Koordinator Fungsional Pendidikan
+                            </span>
+                        <?php endif; ?>
+                        <span class="badge-custom badge-info">
+                            <i class="fas fa-users"></i> <?= esc($profile['tim_kerja'] ?? '-') ?> (<?= esc($profile['peran_tim_kerja'] ?? '-') ?>)
+                        </span>
+                        <?php if (! empty($profile['pipk'])): ?>
+                            <span class="badge-custom badge-secondary"><i class="fas fa-check-double"></i> PIPK: <?= esc($profile['pipk']) ?></span>
+                        <?php endif; ?>
+                        <?php if (! empty($profile['sakip'])): ?>
+                            <span class="badge-custom badge-secondary"><i class="fas fa-chart-pie"></i> SAKIP: <?= esc($profile['sakip']) ?></span>
+                        <?php endif; ?>
+                        <?php if (! empty($profile['zi_wbk'])): ?>
+                            <span class="badge-custom badge-secondary"><i class="fas fa-shield-alt"></i> ZI WBK: <?= esc($profile['zi_wbk']) ?></span>
+                        <?php endif; ?>
+                        <?php if (! empty($profile['spi'])): ?>
+                            <span class="badge-custom badge-secondary"><i class="fas fa-search-dollar"></i> SPI: <?= esc($profile['spi']) ?></span>
+                        <?php endif; ?>
+                        <?php if (! empty($profile['ult'])): ?>
+                            <span class="badge-custom badge-secondary"><i class="fas fa-headset"></i> ULT: <?= esc($profile['ult']) ?></span>
+                        <?php endif; ?>
+                        <?php if (! empty($profile['mentor_magang'])): ?>
+                            <span class="badge-custom badge-secondary"><i class="fas fa-user-check"></i> <?= esc($profile['mentor_magang']) ?></span>
+                        <?php endif; ?>
+                        <?php if (! empty($profile['agen_perubahan'])): ?>
+                            <span class="badge-custom badge-secondary"><i class="fas fa-bolt"></i> <?= esc($profile['agen_perubahan']) ?></span>
+                        <?php endif; ?>
+                        <?php if (! empty($profile['anti_gratifikasi'])): ?>
+                            <span class="badge-custom badge-secondary"><i class="fas fa-balance-scale"></i> <?= esc($profile['anti_gratifikasi']) ?></span>
+                        <?php endif; ?>
+                        <?php if (! empty($profile['korpri'])): ?>
+                            <span class="badge-custom badge-secondary"><i class="fas fa-ribbon"></i> <?= esc($profile['korpri']) ?></span>
+                        <?php endif; ?>
+                        <?php if (! empty($profile['dwp'])): ?>
+                            <span class="badge-custom badge-secondary"><i class="fas fa-female"></i> <?= esc($profile['dwp']) ?></span>
+                        <?php endif; ?>
+                    <?php else: ?>
+                        <span class="badge-custom badge-primary">
+                            <i class="fas fa-briefcase"></i> <?= esc($profile['jabatan'] ?? $pegawai['jabatan'] ?? 'Pegawai') ?>
+                        </span>
+                        <?php if (! empty($profile['status_pegawai'])): ?>
+                            <span class="badge-custom badge-info">
+                                <i class="fas fa-id-badge"></i> <?= esc($profile['status_pegawai']) ?>
+                            </span>
+                        <?php endif; ?>
+                        <?php foreach (($profile['tim_kerjas'] ?? []) as $tk): ?>
+                            <span class="badge-custom badge-secondary"><i class="fas fa-users"></i> <?= esc($tk) ?></span>
+                        <?php endforeach; ?>
                     <?php endif; ?>
                 </div>
             </div>
 
             <div class="no-print" style="display:flex;flex-direction:column;align-items:flex-end;gap:10px;">
-                <?php if (! empty($ptpNavList)): ?>
+                <?php if (! empty($navList)): ?>
                 <div style="min-width:260px;">
-                    <label class="form-label-dark" style="margin-bottom:4px;font-size:11px;">Pindah Cepat Pegawai JF PTP (18 Orang)</label>
+                    <label class="form-label-dark" style="margin-bottom:4px;font-size:11px;"><?= esc($navLabel) ?></label>
                     <select class="form-control-dark" style="padding:7px 10px;font-size:12.5px;" onchange="if (this.value) window.location.href = '<?= base_url('abk') ?>/' + encodeURIComponent(this.value);">
-                        <?php foreach ($ptpNavList as $pNip => $pInfo): ?>
+                        <?php foreach ($navList as $pNip => $pInfo): ?>
                             <option value="<?= esc($pNip) ?>" <?= (string) $pNip === (string) $nip ? 'selected' : '' ?>>
-                                <?= esc($pInfo['nama']) ?> — <?= esc($pInfo['jenjang']) ?>
+                                <?= esc($pInfo['nama']) ?> — <?= esc($pInfo['jenjang'] ?? $pInfo['jabatan'] ?? '-') ?>
                             </option>
                         <?php endforeach; ?>
                     </select>
@@ -249,17 +293,17 @@ $fmtAngka = static function (float $val, int $maxDec = 2): string {
     <?php endif; ?>
 </div>
 
-<!-- TABEL UTAMA ABK JF PTP -->
+<!-- TABEL UTAMA ABK (PTP & NON-PTP) -->
 <div id="abkContainer" class="card-dark <?= $defaultEditMode ? 'abk-mode-edit' : 'abk-mode-view' ?>">
     <div class="card-header-dark">
-        <h5><i class="fas fa-table header-icon"></i> Tabel Analisis Beban Kerja (ABK) — Jabatan Fungsional PTP</h5>
+        <h5><i class="fas fa-table header-icon"></i> <?= $isPtpMode ? 'Tabel Analisis Beban Kerja (ABK) — Jabatan Fungsional PTP' : 'Tabel Analisis Beban Kerja (ABK) — Pegawai Non-PTP' ?></h5>
         <div class="no-print" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
             <div class="only-view" style="display:flex;gap:6px;">
                 <button type="button" class="abk-filter-btn <?= $hasSavedData && $jmlAktif > 0 ? 'active' : '' ?>" id="btnFilterAktif" onclick="setAbkFilter('aktif')">
                     <i class="fas fa-check-circle"></i> Hanya yang Dikerjakan (<span id="lblCountAktif"><?= $jmlAktif ?></span>)
                 </button>
                 <button type="button" class="abk-filter-btn <?= ! ($hasSavedData && $jmlAktif > 0) ? 'active' : '' ?>" id="btnFilterSemua" onclick="setAbkFilter('semua')">
-                    <i class="fas fa-list"></i> Semua Template (<span id="lblCountSemua"><?= $jmlSeluruh ?></span>)
+                    <i class="fas fa-list"></i> <?= $isPtpMode ? 'Semua Template' : 'Semua Uraian Tugas' ?> (<span id="lblCountSemua"><?= $jmlSeluruh ?></span>)
                 </button>
             </div>
             <?php if ($canEdit): ?>
@@ -270,7 +314,7 @@ $fmtAngka = static function (float $val, int $maxDec = 2): string {
         </div>
     </div>
 
-    <form method="POST" action="<?= base_url('abk/simpan-ptp/' . urlencode($nip)) ?>" id="formAbkPtp">
+    <form method="POST" action="<?= esc($saveUrl) ?>" id="formAbkPtp">
         <?= csrf_field() ?>
         <div class="card-body-dark" style="padding:0;">
             <div style="overflow-x:auto;">
@@ -321,16 +365,40 @@ $fmtAngka = static function (float $val, int $maxDec = 2): string {
                                 <input type="hidden" name="items[<?= $idx ?>][id_abk]" value="<?= (int) ($r['id_abk'] ?? 0) ?>">
                                 <input type="hidden" name="items[<?= $idx ?>][kode_butir]" value="<?= esc($r['kode_butir'] ?? 'CUSTOM') ?>">
                                 <input type="hidden" name="items[<?= $idx ?>][kategori_tugas]" value="<?= esc($kat) ?>">
-                                <input type="hidden" name="items[<?= $idx ?>][satuan_hasil]" value="<?= esc($r['satuan_hasil'] ?? 'Kegiatan') ?>">
+
+                                <?php
+                                $satuanVal      = (string) ($r['satuan_hasil'] ?? '');
+                                $needsTextFill  = $allowEditTemplateText && (
+                                    trim((string) $r['uraian_tugas']) === ''
+                                    || strpos((string) $r['uraian_tugas'], 'belum diisi di file Excel') !== false
+                                );
+                                ?>
 
                                 <?php if ($isCustom): ?>
-                                    <div class="only-view abk-uraian-title"><?= esc($r['uraian_tugas']) ?></div>
+                                    <div class="only-view abk-uraian-title js-view-uraian"><?= esc($r['uraian_tugas']) ?></div>
                                     <div class="only-edit">
-                                        <input type="text" name="items[<?= $idx ?>][uraian_tugas]" value="<?= esc($r['uraian_tugas']) ?>" class="form-control-dark" style="font-size:13px;padding:7px 10px;font-weight:600;" required placeholder="Tulis uraian tugas...">
+                                        <textarea name="items[<?= $idx ?>][uraian_tugas]" rows="2" class="form-control-dark js-input-uraian" style="font-size:13px;padding:7px 10px;font-weight:600;" oninput="syncRowViewText(this.closest('tr'))" required placeholder="Tulis uraian tugas..."><?= esc($r['uraian_tugas']) ?></textarea>
+                                        <div style="margin-top:6px;">
+                                            <input type="text" name="items[<?= $idx ?>][satuan_hasil]" value="<?= esc($satuanVal ?: 'Kegiatan') ?>" class="form-control-dark js-input-satuan" style="font-size:12px;padding:5px 9px;" oninput="syncRowViewText(this.closest('tr'))" placeholder="Satuan hasil (Dokumen / Kegiatan / Berkas)...">
+                                        </div>
+                                    </div>
+                                <?php elseif ($allowEditTemplateText): ?>
+                                    <div class="abk-uraian-title js-view-uraian"><?= esc($r['uraian_tugas']) ?></div>
+                                    <div class="only-edit">
+                                        <button type="button" class="abk-btn-inline-edit" onclick="toggleInlineEditor(this)">
+                                            <i class="fas fa-pen"></i> <span><?= $needsTextFill ? 'Sembunyikan Editor Teks &amp; Satuan' : 'Edit Uraian &amp; Satuan' ?></span>
+                                        </button>
+                                        <div class="js-inline-editor abk-inline-editor" style="<?= $needsTextFill ? '' : 'display:none;' ?>">
+                                            <label class="form-label-dark" style="font-size:11px;margin-bottom:3px;">Uraian Tugas</label>
+                                            <textarea name="items[<?= $idx ?>][uraian_tugas]" rows="2" class="form-control-dark js-input-uraian" style="font-size:12.5px;padding:6px 9px;font-weight:500;" oninput="syncRowViewText(this.closest('tr'))" required><?= esc($r['uraian_tugas']) ?></textarea>
+                                            <label class="form-label-dark" style="font-size:11px;margin:6px 0 3px;">Satuan Hasil</label>
+                                            <input type="text" name="items[<?= $idx ?>][satuan_hasil]" value="<?= esc($satuanVal) ?>" class="form-control-dark js-input-satuan" style="font-size:12px;padding:5px 9px;" oninput="syncRowViewText(this.closest('tr'))" placeholder="Misal: Dokumen / Kegiatan / Berkas">
+                                        </div>
                                     </div>
                                 <?php else: ?>
+                                    <input type="hidden" name="items[<?= $idx ?>][satuan_hasil]" value="<?= esc($satuanVal ?: 'Kegiatan') ?>">
                                     <input type="hidden" name="items[<?= $idx ?>][uraian_tugas]" value="<?= esc($r['uraian_tugas']) ?>">
-                                    <div class="abk-uraian-title"><?= esc($r['uraian_tugas']) ?></div>
+                                    <div class="abk-uraian-title js-view-uraian"><?= esc($r['uraian_tugas']) ?></div>
                                 <?php endif; ?>
 
                                 <?php if (! empty($r['hint'])): ?>
@@ -352,7 +420,7 @@ $fmtAngka = static function (float $val, int $maxDec = 2): string {
                             <td style="text-align:center;">
                                 <div class="only-view" style="font-weight:600;color:var(--text-primary);font-size:13.5px;">
                                     <span class="js-view-vol"><?= $fmtAngka($vol, 2) ?></span>
-                                    <div style="font-size:11px;font-weight:400;color:var(--text-muted);"><?= esc($r['satuan_hasil'] ?? 'Kali') ?></div>
+                                    <div class="js-view-satuan" style="font-size:11px;font-weight:400;color:var(--text-muted);"><?= esc($satuanVal !== '' ? $satuanVal : ($isPtpMode ? 'Kali' : '-')) ?></div>
                                 </div>
                                 <div class="only-edit">
                                     <input type="number" name="items[<?= $idx ?>][volume]" value="<?= $vol > 0 ? esc((string) $vol) : '0' ?>"
@@ -501,7 +569,6 @@ $fmtAngka = static function (float $val, int $maxDec = 2): string {
                                 $existingKats[] = $kName;
                             }
                         }
-                        $defaultTambahanKat = 'D. Keterlibatan di Tim Pendukung Internal — Tugas Tambahan';
                         if (! in_array($defaultTambahanKat, $existingKats, true)) {
                             $existingKats[] = $defaultTambahanKat;
                         }
@@ -619,6 +686,7 @@ $fmtAngka = static function (float $val, int $maxDec = 2): string {
 <?= $this->section('scripts') ?>
 <script>
 const STANDAR_MENIT_TAHUN = 75000;
+const IS_PTP_MODE         = <?= $isPtpMode ? 'true' : 'false' ?>;
 const EXTRA_TEMPLATES     = <?= json_encode($extraTemplates ?? [], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
 let nextRowIndex        = <?= count($rows) + 10 ?>;
 let currentViewFilter   = '<?= ($hasSavedData && $jmlAktif > 0) ? 'aktif' : 'semua' ?>';
@@ -639,6 +707,17 @@ function escHtml(str) {
 
 let activeCalcRow = null;
 
+function toggleInlineEditor(btn) {
+    const tr = btn ? btn.closest('tr') : null;
+    if (!tr) return;
+    const editor = tr.querySelector('.js-inline-editor');
+    const lbl    = btn.querySelector('span');
+    if (!editor) return;
+    const willShow = editor.style.display === 'none';
+    editor.style.display = willShow ? '' : 'none';
+    if (lbl) lbl.textContent = willShow ? 'Sembunyikan Editor Teks & Satuan' : 'Edit Uraian & Satuan';
+}
+
 function syncRowViewText(tr) {
     if (!tr) return;
     const ketInp  = tr.querySelector('.js-input-ket');
@@ -648,6 +727,18 @@ function syncRowViewText(tr) {
         const val = ketInp.value.trim();
         ketTxt.textContent = val;
         ketWrap.style.display = val !== '' ? '' : 'none';
+    }
+
+    const uraiInp  = tr.querySelector('.js-input-uraian');
+    const uraiView = tr.querySelector('.js-view-uraian');
+    if (uraiInp && uraiView) {
+        uraiView.textContent = uraiInp.value.trim() || '-';
+    }
+
+    const satInp  = tr.querySelector('.js-input-satuan');
+    const satView = tr.querySelector('.js-view-satuan');
+    if (satInp && satView) {
+        satView.textContent = satInp.value.trim() || (IS_PTP_MODE ? 'Kali' : '-');
     }
 }
 
@@ -940,10 +1031,12 @@ function tambahkanBarisKeTabel() {
             <input type="hidden" name="items[${idx}][id_abk]" value="0">
             <input type="hidden" name="items[${idx}][kode_butir]" value="CUSTOM">
             <input type="hidden" name="items[${idx}][kategori_tugas]" value="${escHtml(kat)}">
-            <input type="hidden" name="items[${idx}][satuan_hasil]" value="${escHtml(satuan)}">
-            <div class="only-view abk-uraian-title">${escHtml(uraian)}</div>
+            <div class="only-view abk-uraian-title js-view-uraian">${escHtml(uraian)}</div>
             <div class="only-edit">
-                <input type="text" name="items[${idx}][uraian_tugas]" value="${escHtml(uraian)}" class="form-control-dark" style="font-size:13px;padding:7px 10px;font-weight:600;" required>
+                <textarea name="items[${idx}][uraian_tugas]" rows="2" class="form-control-dark js-input-uraian" style="font-size:13px;padding:7px 10px;font-weight:600;" oninput="syncRowViewText(this.closest('tr'))" required>${escHtml(uraian)}</textarea>
+                <div style="margin-top:6px;">
+                    <input type="text" name="items[${idx}][satuan_hasil]" value="${escHtml(satuan)}" class="form-control-dark js-input-satuan" style="font-size:12px;padding:5px 9px;" oninput="syncRowViewText(this.closest('tr'))" placeholder="Satuan hasil...">
+                </div>
             </div>
             <div class="abk-ket-view only-view js-view-ket" style="${ket ? '' : 'display:none;'}"><i class="fas fa-sticky-note"></i> <span class="js-view-ket-text">${escHtml(ket)}</span></div>
             <div class="only-edit" style="margin-top:6px;">
@@ -951,7 +1044,7 @@ function tambahkanBarisKeTabel() {
             </div>
         </td>
         <td style="text-align:center;">
-            <div class="only-view" style="font-weight:600;color:var(--text-primary);font-size:13.5px;"><span class="js-view-vol">${fmtIdNumber(vol, 2)}</span><div style="font-size:11px;font-weight:400;color:var(--text-muted);">${escHtml(satuan)}</div></div>
+            <div class="only-view" style="font-weight:600;color:var(--text-primary);font-size:13.5px;"><span class="js-view-vol">${fmtIdNumber(vol, 2)}</span><div class="js-view-satuan" style="font-size:11px;font-weight:400;color:var(--text-muted);">${escHtml(satuan)}</div></div>
             <div class="only-edit">
                 <input type="number" name="items[${idx}][volume]" value="${vol}" min="0" step="any" class="form-control-dark abk-input-num js-input-vol" oninput="recalcAbkTable()">
                 <select class="form-control-dark abk-preset-sel" onchange="applyPreset(this, '.js-input-vol')">

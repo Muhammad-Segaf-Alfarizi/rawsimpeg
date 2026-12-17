@@ -6,6 +6,7 @@ use App\Models\AbkModel;
 use App\Models\PegawaiModel;
 
 require_once APPPATH . 'Helpers/abk_ptp_helper.php';
+require_once APPPATH . 'Helpers/abk_non_ptp_helper.php';
 
 class Abk extends BaseController
 {
@@ -29,44 +30,90 @@ class Abk extends BaseController
         $abkList    = $this->abkModel->getByNip($nip);
         $canEdit    = $this->canModifyEmployeeData($nip);
         $ptpProfile = resolveAbkPtpProfile($nip, $pegawai);
+        $role       = (string) session()->get('role');
+        $isReviewer = in_array($role, ['super_admin', 'admin', 'kepala'], true);
 
-        // Jika pegawai adalah JF PTP, tampilkan halaman khusus Tabel ABK PTP berbasis Jam Kerja Efektif
+        // Jika pegawai adalah JF PTP, tampilkan halaman Tabel ABK JF PTP berbasis Jam Kerja Efektif
         if ($ptpProfile !== null) {
             $sptSummary    = $this->getSptReferenceForNip($nip);
             $templateItems = getAbkPtpTemplateItems($ptpProfile, $sptSummary);
-            $mergedRows    = $this->mergePtpTemplateWithSavedRows($templateItems, $abkList);
-            $role          = (string) session()->get('role');
+            $mergedRows    = $this->mergeTemplateWithSavedRows(
+                $templateItems,
+                $abkList,
+                'D. Keterlibatan di Tim Pendukung Internal — Tugas Tambahan'
+            );
+            $ptpMap = $isReviewer ? getAbkPtpPegawaiMap() : [];
 
             return view('abk/ptp', [
-                'nip'            => $nip,
-                'pegawai'        => $pegawai,
-                'ptpProfile'     => $ptpProfile,
-                'rows'           => $mergedRows,
-                'hasSavedData'   => ! empty($abkList),
-                'extraTemplates' => getAbkPtpExtraTemplates(),
-                'ptpNavList'     => in_array($role, ['super_admin', 'admin', 'kepala'], true) ? getAbkPtpPegawaiMap() : [],
-                'can_edit'       => $canEdit,
-                'back_url'       => 'pegawai/profil/' . urlencode($nip),
-                'page_title'     => 'ABK JF PTP — ' . ($pegawai['nama'] ?? $ptpProfile['nama'] ?? $nip),
-                'title_icon'     => 'fas fa-briefcase',
+                'mode'                  => 'ptp',
+                'nip'                   => $nip,
+                'pegawai'               => $pegawai,
+                'ptpProfile'            => $ptpProfile,
+                'profile'               => $ptpProfile,
+                'rows'                  => $mergedRows,
+                'hasSavedData'          => ! empty($abkList),
+                'extraTemplates'        => getAbkPtpExtraTemplates(),
+                'ptpNavList'            => $ptpMap,
+                'navList'               => $ptpMap,
+                'navLabel'              => 'Pindah Cepat Pegawai JF PTP (' . count(getAbkPtpPegawaiMap()) . ' Orang)',
+                'saveUrl'               => base_url('abk/simpan-ptp/' . urlencode($nip)),
+                'allowEditTemplateText' => false,
+                'defaultTambahanKat'    => 'D. Keterlibatan di Tim Pendukung Internal — Tugas Tambahan',
+                'can_edit'              => $canEdit,
+                'back_url'              => 'pegawai/profil/' . urlencode($nip),
+                'page_title'            => 'ABK JF PTP — ' . ($pegawai['nama'] ?? $ptpProfile['nama'] ?? $nip),
+                'title_icon'            => 'fas fa-briefcase',
             ]);
         }
 
-        return view('abk/index', [
-            'nip'        => $nip,
-            'pegawai'    => $pegawai,
-            'abkList'    => $abkList,
-            'can_edit'   => $canEdit,
-            'back_url'   => 'pegawai/profil/' . urlencode($nip),
-            'page_title' => 'Analisis Beban Kerja — ' . ($pegawai['nama'] ?? $nip),
-            'title_icon' => 'fas fa-briefcase',
+        // Untuk pegawai Non-PTP, tampilkan tabel terpadu dengan seluruh uraian tugas (termasuk nilai 0)
+        $nonPtpProfile = resolveAbkNonPtpProfile($nip, $pegawai);
+        $templateItems = getAbkNonPtpTemplateItems($nip);
+        $mergedRows    = $this->mergeTemplateWithSavedRows($templateItems, $abkList, 'Tugas Tambahan');
+        $nonPtpMap     = $isReviewer ? getAbkNonPtpPegawaiMap() : [];
+
+        return view('abk/ptp', [
+            'mode'                  => 'non_ptp',
+            'nip'                   => $nip,
+            'pegawai'               => $pegawai,
+            'ptpProfile'            => $nonPtpProfile,
+            'profile'               => $nonPtpProfile,
+            'rows'                  => $mergedRows,
+            'hasSavedData'          => ! empty($abkList),
+            'extraTemplates'        => getAbkNonPtpExtraTemplates(),
+            'ptpNavList'            => [],
+            'navList'               => $nonPtpMap,
+            'navLabel'              => 'Pindah Cepat Pegawai Non-PTP (' . count(getAbkNonPtpPegawaiMap()) . ' Orang)',
+            'saveUrl'               => base_url('abk/simpan-tabel/' . urlencode($nip)),
+            'allowEditTemplateText' => true,
+            'defaultTambahanKat'    => 'Tugas Tambahan',
+            'can_edit'              => $canEdit,
+            'back_url'              => 'pegawai/profil/' . urlencode($nip),
+            'page_title'            => 'ABK Pegawai — ' . ($pegawai['nama'] ?? $nonPtpProfile['nama'] ?? $nip),
+            'title_icon'            => 'fas fa-briefcase',
         ]);
     }
 
     /**
-     * Simpan massal (bulk save) seluruh baris Tabel ABK PTP berbasis Jam Kerja Efektif.
+     * Simpan massal (bulk save) seluruh baris Tabel ABK JF PTP.
      */
     public function simpanPtp(string $nip)
+    {
+        return $this->saveAbkTable($nip, true);
+    }
+
+    /**
+     * Simpan massal (bulk save) seluruh baris Tabel ABK Pegawai Non-PTP.
+     */
+    public function simpanTabel(string $nip)
+    {
+        return $this->saveAbkTable($nip, false);
+    }
+
+    /**
+     * Shared handler penyimpanan massal tabel ABK (PTP maupun Non-PTP) berbasis Menit Efektif.
+     */
+    private function saveAbkTable(string $nip, bool $isPtp)
     {
         if ($redirect = $this->guardEmployeeModifyAccess($nip, 'abk')) {
             return $redirect;
@@ -100,8 +147,10 @@ class Abk extends BaseController
 
             $idAbk       = (int) ($item['id_abk'] ?? 0);
             $kodeButir   = trim((string) ($item['kode_butir'] ?? '')) ?: 'CUSTOM';
-            $kategori    = trim((string) ($item['kategori_tugas'] ?? '')) ?: 'D. Keterlibatan di Tim Pendukung Internal';
-            $satuanHasil = trim((string) ($item['satuan_hasil'] ?? '')) ?: 'Kegiatan';
+            $defaultKat  = $isPtp ? 'D. Keterlibatan di Tim Pendukung Internal' : 'Tugas Tambahan';
+            $kategori    = trim((string) ($item['kategori_tugas'] ?? '')) ?: $defaultKat;
+            $satuanRaw   = trim((string) ($item['satuan_hasil'] ?? ''));
+            $satuanHasil = $satuanRaw !== '' ? $satuanRaw : ($isPtp ? 'Kegiatan' : '');
             $keterangan  = trim((string) ($item['keterangan'] ?? ''));
 
             $rawVol = str_replace(',', '.', trim((string) ($item['volume'] ?? '0')));
@@ -168,7 +217,11 @@ class Abk extends BaseController
             return redirect()->to('/abk/' . urlencode($nip))->with('error', 'Gagal menyimpan perubahan Tabel ABK.');
         }
 
-        return redirect()->to('/abk/' . urlencode($nip))->with('success', 'Data Tabel ABK JF PTP berhasil disimpan.');
+        $msg = $isPtp
+            ? 'Data Tabel ABK JF PTP berhasil disimpan.'
+            : 'Data Tabel ABK berhasil disimpan.';
+
+        return redirect()->to('/abk/' . urlencode($nip))->with('success', $msg);
     }
 
     public function simpan(string $nip)
@@ -307,31 +360,40 @@ class Abk extends BaseController
     }
 
     /**
-     * Gabungkan template uraian tugas PTP dengan data yang sudah tersimpan di tabel `abk`.
+     * Gabungkan template uraian tugas (PTP maupun Non-PTP) dengan data yang tersimpan di tabel `abk`.
      */
-    private function mergePtpTemplateWithSavedRows(array $templateItems, array $savedRows): array
-    {
+    private function mergeTemplateWithSavedRows(
+        array $templateItems,
+        array $savedRows,
+        string $defaultCustomKategori = 'D. Keterlibatan di Tim Pendukung Internal — Tugas Tambahan'
+    ): array {
         $byKode   = [];
         $byUraian = [];
         $usedIds  = [];
 
         foreach ($savedRows as $sr) {
-            $id   = (int) ($sr['id_abk'] ?? 0);
             $kode = trim((string) ($sr['kode_butir'] ?? ''));
             $urai = strtolower(trim((string) ($sr['uraian_tugas'] ?: ($sr['nama_kegiatan'] ?? ''))));
 
             if ($kode !== '' && $kode !== 'CUSTOM' && ! isset($byKode[$kode])) {
                 $byKode[$kode] = $sr;
-            } elseif ($urai !== '' && ! isset($byUraian[$urai])) {
+            }
+            if ($urai !== '' && ! isset($byUraian[$urai])) {
                 $byUraian[$urai] = $sr;
             }
         }
 
         $merged = [];
         foreach ($templateItems as $tpl) {
-            $kode    = $tpl['kode_butir'];
-            $uraiKey = strtolower(trim($tpl['uraian_tugas']));
-            $match   = $byKode[$kode] ?? $byUraian[$uraiKey] ?? null;
+            $kode    = (string) ($tpl['kode_butir'] ?? '');
+            $uraiKey = strtolower(trim((string) ($tpl['uraian_tugas'] ?? '')));
+            $match   = null;
+
+            if ($kode !== '' && isset($byKode[$kode]) && ! isset($usedIds[(int) $byKode[$kode]['id_abk']])) {
+                $match = $byKode[$kode];
+            } elseif ($uraiKey !== '' && isset($byUraian[$uraiKey]) && ! isset($usedIds[(int) $byUraian[$uraiKey]['id_abk']])) {
+                $match = $byUraian[$uraiKey];
+            }
 
             if ($match !== null) {
                 $usedIds[(int) $match['id_abk']] = true;
@@ -346,28 +408,29 @@ class Abk extends BaseController
                     'kode_butir'     => $kode,
                     'kategori_tugas' => $tpl['kategori'],
                     'uraian_tugas'   => (string) ($match['uraian_tugas'] ?: $tpl['uraian_tugas']),
-                    'satuan_hasil'   => (string) ($match['satuan_hasil'] ?: $tpl['satuan_hasil']),
+                    'satuan_hasil'   => (string) (($match['satuan_hasil'] ?? '') !== '' ? $match['satuan_hasil'] : (($match['satuan'] ?? '') !== '' ? $match['satuan'] : ($tpl['satuan_hasil'] ?? ''))),
                     'volume'         => $vol,
                     'norma_menit'    => $normaMenit,
                     'norma_jam'      => round($normaMenit / 60, 4),
                     'keterangan'     => (string) ($match['keterangan'] ?? ''),
-                    'hint'           => $tpl['hint'],
-                    'is_berkas'      => (bool) $tpl['is_berkas'],
+                    'hint'           => (string) ($tpl['hint'] ?? ''),
+                    'is_berkas'      => ! empty($tpl['is_berkas']),
                     'is_custom'      => false,
                 ];
             } else {
+                $defaultNorma = (float) ($tpl['default_norma_menit'] ?? 0.0);
                 $merged[] = [
                     'id_abk'         => 0,
                     'kode_butir'     => $kode,
                     'kategori_tugas' => $tpl['kategori'],
                     'uraian_tugas'   => $tpl['uraian_tugas'],
-                    'satuan_hasil'   => $tpl['satuan_hasil'],
+                    'satuan_hasil'   => $tpl['satuan_hasil'] ?? '',
                     'volume'         => 0.0,
-                    'norma_menit'    => 0.0,
-                    'norma_jam'      => 0.0,
+                    'norma_menit'    => $defaultNorma,
+                    'norma_jam'      => round($defaultNorma / 60, 4),
                     'keterangan'     => '',
-                    'hint'           => $tpl['hint'],
-                    'is_berkas'      => (bool) $tpl['is_berkas'],
+                    'hint'           => (string) ($tpl['hint'] ?? ''),
+                    'is_berkas'      => ! empty($tpl['is_berkas']),
                     'is_custom'      => false,
                 ];
             }
@@ -395,7 +458,7 @@ class Abk extends BaseController
             $merged[] = [
                 'id_abk'         => $id,
                 'kode_butir'     => 'CUSTOM',
-                'kategori_tugas' => (string) ($sr['kategori_tugas'] ?: 'D. Keterlibatan di Tim Pendukung Internal — Tugas Tambahan'),
+                'kategori_tugas' => (string) ($sr['kategori_tugas'] ?: $defaultCustomKategori),
                 'uraian_tugas'   => (string) ($sr['uraian_tugas'] ?: ($sr['nama_kegiatan'] ?? '')),
                 'satuan_hasil'   => (string) ($sr['satuan_hasil'] ?: ($sr['satuan'] ?: 'Kegiatan')),
                 'volume'         => $vol,
@@ -408,6 +471,18 @@ class Abk extends BaseController
             ];
         }
 
-        return $merged;
+        // Kelompokkan secara stabil berdasarkan kategori pertama muncul agar header kategori tidak terduplikasi
+        $grouped = [];
+        foreach ($merged as $item) {
+            $grouped[$item['kategori_tugas']][] = $item;
+        }
+        $ordered = [];
+        foreach ($grouped as $itemsInCat) {
+            foreach ($itemsInCat as $it) {
+                $ordered[] = $it;
+            }
+        }
+
+        return $ordered;
     }
 }

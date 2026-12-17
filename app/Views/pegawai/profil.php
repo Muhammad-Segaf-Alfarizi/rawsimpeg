@@ -194,6 +194,35 @@ function docLink($url, $label = 'Lihat Dokumen') {
                 <div class="info-row"><span class="info-label">File Status</span><span class="info-value"><?= docLink($data['file'], 'Lihat File SPT') ?></span></div>
                 <?php endif; ?>
                 <?php endif; ?>
+                <?php if (! empty($cutiInfo) && is_array($cutiInfo)):
+                    $ciTahun  = (int) ($cutiInfo['tahun'] ?? date('Y'));
+                    $ciHak    = (int) ($cutiInfo['total_hak_cuti_tahunan'] ?? 0);
+                    $ciPakai  = (int) ($cutiInfo['terpakai_cuti_tahunan'] ?? 0);
+                    $ciSisa   = (int) ($cutiInfo['sisa_cuti_tahunan'] ?? 0);
+                    $ciCb     = (int) ($cutiInfo['tambahan_cuti_bersama'] ?? 0);
+                    $ciKhusus = (int) ($cutiInfo['kuota_khusus_pppk_mendesak'] ?? 0);
+                    $ciSisaKh = (int) ($cutiInfo['sisa_khusus_pppk'] ?? 0);
+                    $ciBesar  = ! empty($cutiInfo['ambil_cuti_besar']);
+                    $ciColor  = $ciSisa <= 0 ? 'var(--danger)' : ($ciSisa <= 3 ? 'var(--warning)' : '#14b8a6');
+                ?>
+                <div class="info-row">
+                    <span class="info-label">Sisa Cuti Tahunan <?= $ciTahun ?></span>
+                    <span class="info-value" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                        <strong style="color:<?= $ciColor ?>;">Sisa <?= $ciSisa ?> dari <?= $ciHak ?> hari kerja</strong>
+                        <?php if ($ciPakai > 0): ?>
+                            <span class="badge-custom badge-warning" style="font-size:10.5px;">Terpakai <?= $ciPakai ?>h</span>
+                        <?php endif; ?>
+                        <?php if ($ciCb > 0): ?>
+                            <span class="badge-custom badge-info" style="font-size:10.5px;" title="Tambahan hak cuti pengganti Cuti Bersama karena bertugas dinas pada Kode & SDM">+<?= $ciCb ?> Pengganti Cuti Bersama</span>
+                        <?php endif; ?>
+                        <?php if ($ciBesar): ?>
+                            <span class="badge-custom badge-danger" style="font-size:10.5px;">Gugur (Cuti Besar)</span>
+                        <?php elseif ($ciKhusus > 0): ?>
+                            <span class="badge-custom badge-warning" style="font-size:10.5px;">PPPK &lt;1 Thn (Khusus Mendesak: <?= $ciSisaKh ?>/<?= $ciKhusus ?>h)</span>
+                        <?php endif; ?>
+                    </span>
+                </div>
+                <?php endif; ?>
             </div>
         </div>
 
@@ -206,6 +235,10 @@ function docLink($url, $label = 'Lihat Dokumen') {
                     <a href="<?= base_url('penghargaan/' . urlencode($nip)) ?>" class="btn-success-dark"><i class="fas fa-award"></i> Penghargaan</a>
                     <a href="<?= base_url('tna/' . urlencode($nip)) ?>" class="btn-info-dark"><i class="fas fa-chalkboard-teacher"></i> Data TNA</a>
                     <a href="<?= base_url('abk/' . urlencode($nip)) ?>" class="btn-warning-dark"><i class="fas fa-briefcase"></i> Data ABK</a>
+                    <?php if ($role === 'super_admin'): ?>
+                    <a href="<?= base_url('surat-kehadiran/' . urlencode($nip)) ?>" class="btn-danger-dark"><i class="fas fa-file-word"></i> Surat Terlambat / Lupa Absen</a>
+                    <a href="<?= base_url('surat-cuti/' . urlencode($nip)) ?>" class="btn-info-dark"><i class="fas fa-calendar-minus"></i> Surat Cuti</a>
+                    <?php endif; ?>
                 </div>
             </div>
         </div>
