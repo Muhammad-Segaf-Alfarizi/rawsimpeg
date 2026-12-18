@@ -120,9 +120,6 @@ class SuratKehadiran extends BaseController
         }
         $pukulWib = $this->normalizePukulWib($pukulRaw);
 
-        $waktuAbsen = strtolower(trim((string) $this->request->getPost('waktu_absen')));
-        $waktuAbsen = ($waktuAbsen === 'datang') ? 'datang' : 'pulang';
-
         $alasan = trim((string) $this->request->getPost('alasan'));
         $alasan = preg_replace('/\s+/u', ' ', $alasan) ?? $alasan;
 
@@ -158,7 +155,6 @@ class SuratKehadiran extends BaseController
             'tanggal_kejadian_indo' => $this->formatTanggalIndo($tglKejadian),
             'pukul_wib'             => $pukulWib,
             'alasan'                => $alasan,
-            'waktu_absen'           => $waktuAbsen,
             'tanggal_surat_indo'    => $this->formatTanggalIndo($tglSurat),
         ];
 
@@ -170,7 +166,7 @@ class SuratKehadiran extends BaseController
         $namaClean = mb_substr($namaClean, 0, 50);
 
         $prefix = ($jenisSurat === 'lupa_absen')
-            ? ('Surat_Lupa_Daftar_Hadir_' . ucfirst($waktuAbsen) . '_')
+            ? 'Surat_Lupa_Daftar_Hadir_'
             : 'Surat_Terlambat_Hadir_';
 
         $fileName = $prefix . $namaClean . '_' . date('Y-m-d', $tsKejadian) . '.docx';
@@ -196,12 +192,14 @@ class SuratKehadiran extends BaseController
         $isPtp      = ($ptpProfile !== null)
             || (stripos($jabatan, 'Pengembang Teknologi Pembelajaran') !== false);
 
-        // Jika yang membuat surat adalah JF PTP atau Kasubbag Umum sendiri, Atasan Langsung = Kepala BGTK
+        // Jika yang membuat surat adalah JF PTP, Kasubbag Umum, atau Kepala BGTK sendiri, Atasan Langsung = Kepala BGTK
+        // (Untuk Kepala BGTK, baik bagian "Mengetahui, Kepala" maupun "Hormat Saya" sama-sama ditandatangani oleh beliau)
         $isKasubbagSelf = ($nip === self::NIP_KASUBBAG_UMUM) || (stripos($jabatan, 'Kasubbag') !== false);
-        $useKepala      = $isPtp || $isKasubbagSelf;
+        $isKepalaSelf   = ($nip === self::NIP_KEPALA_BGTK) || (preg_match('/^Kepala(?:\s+(?:BGTK|Balai|UPT).*)?$/i', $jabatan) === 1);
+        $useKepala      = $isPtp || $isKasubbagSelf || $isKepalaSelf;
 
         if ($useKepala) {
-            $kepalaRow = $this->pegawaiModel->findByNip(self::NIP_KEPALA_BGTK);
+            $kepalaRow = $isKepalaSelf ? $pegawai : $this->pegawaiModel->findByNip(self::NIP_KEPALA_BGTK);
             $atasan    = [
                 'nama'      => trim((string) ($kepalaRow['nama'] ?? '')) ?: 'Hendra Apriawan, S.T.',
                 'nip'       => trim((string) ($kepalaRow['nip'] ?? '')) ?: self::NIP_KEPALA_BGTK,

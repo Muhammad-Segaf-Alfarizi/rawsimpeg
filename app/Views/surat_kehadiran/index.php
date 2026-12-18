@@ -3,12 +3,19 @@
 
 <?php
 $oldJenis        = old('jenis_surat') ?: 'terlambat';
-$oldWaktuAbsen   = old('waktu_absen') ?: 'pulang';
 $oldNomorSurat   = (string) (old('nomor_surat') ?? '');
 $oldTglKejadian  = old('tanggal_kejadian') ?: date('Y-m-d');
 $oldPukul        = old('pukul') ?: '08:05';
 $oldAlasan       = (string) (old('alasan') ?? '');
 $oldTglSurat     = old('tanggal_surat') ?: date('Y-m-d');
+
+$oldJam   = '08';
+$oldMenit = '05';
+if (preg_match('/^(\d{1,2})[:.](\d{2})/', (string) $oldPukul, $pm)) {
+    $oldJam   = str_pad((string) min(23, max(0, (int) $pm[1])), 2, '0', STR_PAD_LEFT);
+    $oldMenit = str_pad((string) min(59, max(0, (int) $pm[2])), 2, '0', STR_PAD_LEFT);
+}
+$oldPukulNorm = $oldJam . ':' . $oldMenit;
 
 $pegNama     = (string) ($pegawai['nama'] ?? '-');
 $pegNip      = (string) ($pegawai['nip'] ?? $nip);
@@ -309,21 +316,6 @@ $pegJabatan  = (string) ($pegawai['jabatan'] ?? '-');
                     </div>
                 </div>
 
-                <!-- 2. Pilihan Waktu Absen (Khusus Lupa Mengisi Daftar Hadir) -->
-                <div class="form-group" id="boxWaktuAbsen" style="display:<?= $oldJenis === 'lupa_absen' ? 'block' : 'none' ?>;">
-                    <label class="form-label-dark">2. Bagian Daftar Hadir yang Lupa Diisi</label>
-                    <div class="sk-pill-group">
-                        <label class="sk-pill-option <?= $oldWaktuAbsen === 'pulang' ? 'active' : '' ?>" id="pillWaktuPulang">
-                            <input type="radio" name="waktu_absen" value="pulang" <?= $oldWaktuAbsen === 'pulang' ? 'checked' : '' ?>>
-                            <i class="fas fa-sign-out-alt"></i> Daftar Hadir Pulang
-                        </label>
-                        <label class="sk-pill-option <?= $oldWaktuAbsen === 'datang' ? 'active' : '' ?>" id="pillWaktuDatang">
-                            <input type="radio" name="waktu_absen" value="datang" <?= $oldWaktuAbsen === 'datang' ? 'checked' : '' ?>>
-                            <i class="fas fa-sign-in-alt"></i> Daftar Hadir Datang
-                        </label>
-                    </div>
-                </div>
-
                 <!-- Nomor Surat (Opsional) -->
                 <div class="form-group" style="margin-bottom:14px;">
                     <label class="form-label-dark">Nomor Surat <span style="color:var(--text-muted);font-weight:400;">(Opsional)</span></label>
@@ -341,8 +333,26 @@ $pegJabatan  = (string) ($pegawai['jabatan'] ?? '-');
 
                     <div class="form-group" style="margin-bottom:14px;">
                         <label class="form-label-dark" id="lblPukul">Pukul Hadir Terlambat (WIB) <span style="color:var(--danger);">*</span></label>
-                        <input type="time" name="pukul" id="inpPukul" class="form-control-dark" value="<?= esc($oldPukul, 'attr') ?>" required>
-                        <div style="font-size:11px;color:var(--text-muted);margin-top:5px;">Format 24 jam (WIB).</div>
+                        <input type="hidden" name="pukul" id="inpPukul" value="<?= esc($oldPukulNorm, 'attr') ?>">
+                        <div style="display:flex;align-items:center;gap:6px;">
+                            <select id="selJam" class="form-control-dark" style="flex:1;min-width:60px;text-align:center;font-weight:700;padding-left:6px;padding-right:6px;" aria-label="Jam (00 sampai 23)">
+                                <?php for ($h = 0; $h <= 23; $h++):
+                                    $hh = str_pad((string) $h, 2, '0', STR_PAD_LEFT);
+                                ?>
+                                <option value="<?= $hh ?>" <?= $hh === $oldJam ? 'selected' : '' ?>><?= $hh ?></option>
+                                <?php endfor; ?>
+                            </select>
+                            <span style="font-weight:700;font-size:16px;color:var(--text-primary);">.</span>
+                            <select id="selMenit" class="form-control-dark" style="flex:1;min-width:60px;text-align:center;font-weight:700;padding-left:6px;padding-right:6px;" aria-label="Menit (00 sampai 59)">
+                                <?php for ($m = 0; $m <= 59; $m++):
+                                    $mm = str_pad((string) $m, 2, '0', STR_PAD_LEFT);
+                                ?>
+                                <option value="<?= $mm ?>" <?= $mm === $oldMenit ? 'selected' : '' ?>><?= $mm ?></option>
+                                <?php endfor; ?>
+                            </select>
+                            <span style="font-size:12.5px;font-weight:700;color:var(--text-secondary);white-space:nowrap;">WIB</span>
+                        </div>
+                        <div style="font-size:11px;color:var(--text-muted);margin-top:5px;">Format 24 jam (00.00&ndash;23.59 WIB), tanpa AM/PM.</div>
                     </div>
                 </div>
 
@@ -425,16 +435,27 @@ $pegJabatan  = (string) ($pegawai['jabatan'] ?? '-');
                             <tbody>
                                 <tr><td>Nama</td><td>:</td><td><?= esc($pegNama) ?></td></tr>
                                 <tr><td>NIP</td><td>:</td><td><?= esc($pegNip) ?></td></tr>
-                                <?php if ($isPtp): ?>
                                 <tr><td>Pangkat/Gol</td><td>:</td><td><?= esc($pegGolongan) ?></td></tr>
-                                <?php endif; ?>
                                 <tr><td>Jabatan</td><td>:</td><td><?= esc($pegJabatan) ?></td></tr>
                             </tbody>
                         </table>
 
                         <!-- Kalimat Inti Kejadian -->
-                        <p style="text-align:justify;margin-top:7pt;margin-bottom:2pt;" id="prevKalimatInti"></p>
-                        <p style="text-align:justify;margin-top:0;margin-bottom:7pt;word-break:break-word;" id="prevKalimatAlasan"></p>
+                        <p style="text-align:justify;margin-top:0.75pt;margin-bottom:0.75pt;line-height:1.25 !important;" id="prevKalimatInti"></p>
+                        <table class="sk-word-bio" id="prevAlasanTable" style="margin-bottom:7pt;">
+                            <colgroup>
+                                <col style="width:32.16%;">
+                                <col style="width:2.28%;">
+                                <col style="width:65.56%;">
+                            </colgroup>
+                            <tbody>
+                                <tr>
+                                    <td>Dengan alasan</td>
+                                    <td>:</td>
+                                    <td id="prevAlasanVal" style="word-break:break-word;"></td>
+                                </tr>
+                            </tbody>
+                        </table>
 
                         <!-- Pernyataan Disiplin & Penutup -->
                         <p style="text-align:justify;margin:0 0 7pt 0;">Surat pernyataan ini saya buat dengan sesungguhnya dengan mengingat sumpah jabatan, dan apabila dikemudian hari, isi pernyataan ini tidak benar, yang mengakibatkan kerugian terhadap Negara, maka saya bersedia menanggung kerugian tersebut dan dikenakan sanksi sesuai Peraturan Pemerintah Nomor 53 Tahun 2010 tentang Disiplin Pegawai Negeri Sipil.</p>
@@ -493,25 +514,25 @@ $pegJabatan  = (string) ($pegawai['jabatan'] ?? '-');
 
     var cardTerlambat = document.getElementById('cardJenisTerlambat');
     var cardLupa      = document.getElementById('cardJenisLupa');
-    var boxWaktuAbsen = document.getElementById('boxWaktuAbsen');
     var boxAlasan     = document.getElementById('boxAlasan');
-    var pillPulang    = document.getElementById('pillWaktuPulang');
-    var pillDatang    = document.getElementById('pillWaktuDatang');
 
     var lblTgl        = document.getElementById('lblTanggalKejadian');
     var lblPukul      = document.getElementById('lblPukul');
     var inpNomorSurat = document.getElementById('inpNomorSurat');
     var inpTgl        = document.getElementById('inpTanggalKejadian');
     var inpPukul      = document.getElementById('inpPukul');
+    var selJam        = document.getElementById('selJam');
+    var selMenit      = document.getElementById('selMenit');
     var inpAlasan     = document.getElementById('inpAlasan');
     var inpTglSurat   = document.getElementById('inpTanggalSurat');
     var infoHari      = document.getElementById('infoHariKejadian');
 
-    var prevSubJudul   = document.getElementById('prevSubJudul');
-    var prevBarisNomor = document.getElementById('prevBarisNomor');
-    var prevInti       = document.getElementById('prevKalimatInti');
-    var prevAlasan    = document.getElementById('prevKalimatAlasan');
-    var prevTglSurat  = document.getElementById('prevTglSurat');
+    var prevSubJudul    = document.getElementById('prevSubJudul');
+    var prevBarisNomor  = document.getElementById('prevBarisNomor');
+    var prevInti        = document.getElementById('prevKalimatInti');
+    var prevAlasanTable = document.getElementById('prevAlasanTable');
+    var prevAlasanVal   = document.getElementById('prevAlasanVal');
+    var prevTglSurat    = document.getElementById('prevTglSurat');
 
     var canvasEl      = document.getElementById('skPreviewCanvas');
     var viewportEl    = document.getElementById('skA4Viewport');
@@ -566,11 +587,6 @@ $pegJabatan  = (string) ($pegawai['jabatan'] ?? '-');
         return checked ? checked.value : 'terlambat';
     }
 
-    function getWaktuAbsen() {
-        var checked = document.querySelector('input[name="waktu_absen"]:checked');
-        return checked ? checked.value : 'pulang';
-    }
-
     function applyZoom(z) {
         if (!sheetEl || !scaleEl || !viewportEl) return;
         currentZoom = Math.max(0.35, Math.min(1.35, z));
@@ -595,7 +611,6 @@ $pegJabatan  = (string) ($pegawai['jabatan'] ?? '-');
 
     function syncPreview() {
         var jenis = getJenis();
-        var waktu = getWaktuAbsen();
         var tgl   = inpTgl ? inpTgl.value : '';
         var hari  = fmtHariIndo(tgl);
         var tglId = fmtTglIndo(tgl);
@@ -605,19 +620,14 @@ $pegJabatan  = (string) ($pegawai['jabatan'] ?? '-');
 
         if (cardTerlambat) cardTerlambat.classList.toggle('active', jenis === 'terlambat');
         if (cardLupa)      cardLupa.classList.toggle('active', jenis === 'lupa_absen');
-        if (pillPulang)    pillPulang.classList.toggle('active', waktu === 'pulang');
-        if (pillDatang)    pillDatang.classList.toggle('active', waktu === 'datang');
 
-        if (boxWaktuAbsen) boxWaktuAbsen.style.display = (jenis === 'lupa_absen') ? 'block' : 'none';
         if (boxAlasan)     boxAlasan.style.display     = (jenis === 'terlambat') ? 'block' : 'none';
 
         if (lblTgl) {
             lblTgl.innerHTML = (jenis === 'lupa_absen' ? 'Tanggal Lupa Daftar Hadir' : 'Tanggal Terlambat Hadir') + ' <span style="color:var(--danger);">*</span>';
         }
         if (lblPukul) {
-            var labelJam = jenis === 'lupa_absen'
-                ? ('Pukul ' + (waktu === 'datang' ? 'Datang' : 'Pulang') + ' Sebenarnya (WIB)')
-                : 'Pukul Hadir Terlambat (WIB)';
+            var labelJam = (jenis === 'lupa_absen') ? 'Pukul Kejadian (WIB)' : 'Pukul Hadir Terlambat (WIB)';
             lblPukul.innerHTML = labelJam + ' <span style="color:var(--danger);">*</span>';
         }
         if (infoHari) {
@@ -635,23 +645,27 @@ $pegJabatan  = (string) ($pegawai['jabatan'] ?? '-');
         if (jenis === 'lupa_absen') {
             if (prevInti) {
                 prevInti.style.marginBottom = '7pt';
-                prevInti.textContent = 'Pada hari ' + hari + ' tanggal ' + tglId + ' benar-benar ' + waktu + ' pada pukul ' + pukul + ' WIB';
+                prevInti.textContent = 'Pada hari ' + hari + ' tanggal ' + tglId + ' benar benar (pulang / datang) pada pukul ' + pukul + ' WIB';
             }
-            if (prevAlasan) {
-                prevAlasan.style.display = 'none';
-                prevAlasan.textContent = '';
+            if (prevAlasanTable) {
+                prevAlasanTable.style.display = 'none';
+            }
+            if (prevAlasanVal) {
+                prevAlasanVal.textContent = '';
             }
         } else {
             if (prevInti) {
-                prevInti.style.marginBottom = '2pt';
+                prevInti.style.marginBottom = '0.75pt';
                 prevInti.textContent = 'Pada hari ' + hari + ' tanggal ' + tglId + ' terlambat hadir pada pukul ' + pukul + ' WIB';
             }
-            if (prevAlasan) {
-                prevAlasan.style.display = 'block';
+            if (prevAlasanTable) {
+                prevAlasanTable.style.display = 'table';
+            }
+            if (prevAlasanVal) {
                 var alasanVal = inpAlasan ? inpAlasan.value.trim() : '';
-                prevAlasan.textContent = alasanVal !== ''
-                    ? ('dengan alasan : ' + alasanVal)
-                    : 'dengan alasan : ........................................................................................';
+                prevAlasanVal.textContent = alasanVal !== ''
+                    ? alasanVal
+                    : '................................................................................';
             }
         }
 
@@ -688,34 +702,39 @@ $pegJabatan  = (string) ($pegawai['jabatan'] ?? '-');
         if (autoFitMode) fitToCanvas();
     });
 
+    function setPukulParts(hhmm) {
+        if (!hhmm || !inpPukul) return;
+        var m = String(hhmm).match(/^(\d{1,2})[:.](\d{2})/);
+        if (!m) return;
+        var hh = ('0' + Math.min(23, Math.max(0, parseInt(m[1], 10)))).slice(-2);
+        var mm = ('0' + Math.min(59, Math.max(0, parseInt(m[2], 10)))).slice(-2);
+        if (selJam) selJam.value = hh;
+        if (selMenit) selMenit.value = mm;
+        inpPukul.value = hh + ':' + mm;
+    }
+
+    function syncHiddenPukul() {
+        if (!inpPukul || !selJam || !selMenit) return;
+        inpPukul.value = selJam.value + ':' + selMenit.value;
+    }
+
     document.querySelectorAll('input[name="jenis_surat"]').forEach(function (r) {
         r.addEventListener('change', function () {
             if (!pukulTouched && inpPukul) {
-                if (getJenis() === 'lupa_absen') {
-                    inpPukul.value = getWaktuAbsen() === 'datang' ? '07:30' : '16:00';
-                } else {
-                    inpPukul.value = '08:05';
-                }
+                setPukulParts(getJenis() === 'lupa_absen' ? '16:00' : '08:05');
             }
             syncPreview();
         });
     });
 
-    document.querySelectorAll('input[name="waktu_absen"]').forEach(function (r) {
-        r.addEventListener('change', function () {
-            if (!pukulTouched && inpPukul && getJenis() === 'lupa_absen') {
-                inpPukul.value = getWaktuAbsen() === 'datang' ? '07:30' : '16:00';
-            }
-            syncPreview();
-        });
-    });
-
-    if (inpPukul) {
-        inpPukul.addEventListener('input', function () {
+    [selJam, selMenit].forEach(function (el) {
+        if (!el) return;
+        el.addEventListener('change', function () {
             pukulTouched = true;
+            syncHiddenPukul();
             syncPreview();
         });
-    }
+    });
     [inpNomorSurat, inpTgl, inpAlasan, inpTglSurat].forEach(function (el) {
         if (el) el.addEventListener('input', syncPreview);
         if (el) el.addEventListener('change', syncPreview);

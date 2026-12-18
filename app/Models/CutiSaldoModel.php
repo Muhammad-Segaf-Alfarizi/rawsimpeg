@@ -251,4 +251,172 @@ class CutiSaldoModel extends Model
         $db = \Config\Database::connect();
         return (bool) $db->table('kalender_libur_cuti')->where('id', $id)->delete();
     }
+
+    /**
+     * Tarik daftar Hari Libur Nasional resmi dari API kalender Indonesia dan simpan ke `kalender_libur_cuti`.
+     * Tidak menimpa entri tanggal yang sudah dikustomisasi Admin secara default ($timpaEksisting = false).
+     *
+     * @param callable|null $fetcher Opsional injeksi fungsi pengambil JSON ($url => string|false) untuk pengujian unit.
+     * @return array{ok:bool, tahun:int, sumber:string, total_api:int, inserted:int, updated:int, skipped:int, message:string}
+     */
+    public function sinkronLiburNasionalDariApi(int $tahun, bool $timpaEksisting = false, ?callable $fetcher = null): array
+    {
+        $this->ensureSchema();
+
+        if ($tahun < 2020 || $tahun > 2100) {
+            return [
+                'ok' => false, 'tahun' => $tahun, 'sumber' => '', 'total_api' => 0,
+                'inserted' => 0, 'updated' => 0, 'skipped' => 0,
+                'message' => 'Tahun kalender tidak valid.',
+            ];
+        }
+
+        $sources = [
+            'api-harilibur.pages.dev'  => 'https://api-harilibur.pages.dev/api?year=' . $tahun,
+            'api-harilibur.vercel.app' => 'https://api-harilibur.vercel.app/api?year=' . $tahun,
+        ];
+
+        $parsedItems = [];
+        $usedSource  = '';
+
+        foreach ($sources as $label => $url) {
+            $raw = $fetcher !== null ? $fetcher($url) : $this->fetchJsonUrl($url);
+            if (! is_string($raw) || trim($raw) === '') {
+                continue;
+            }
+            $decoded = json_decode($raw, true);
+            if (! is_array($decoded)) {
+                continue;
+            }
+
+            $valid = [];
+            foreach ($decoded as $item) {
+                if (! is_array($item) || empty($item['is_national_holiday'])) {
+                    continue;
+                }
+                $rawDate = trim((string) ($item['holiday_date'] ?? ''));
+                $ts      = $rawDate !== '' ? strtotime($rawDate) : false;
+                if ($ts === false) {
+                    continue;
+                }
+                $tgl = date('Y-m-d', $ts);
+                if ((int) date('Y', $ts) !== $tahun) {
+                    continue;
+                }
+                $nama = trim((string) ($item['holiday_name'] ?? 'Hari Libur Nasional'));
+                $nama = preg_replace('/\s+/u', ' ', $nama) ?? $nama;
+                $nama = mb_substr($nama !== '' ? $nama : 'Hari Libur Nasional', 0, 180);
+                $jenis = (stripos($nama, 'cuti bersama') !== false) ? 'cuti_bersama' : 'libur_nasional';
+
+                $valid[$tgl] = [
+                    'tanggal'    => $tgl,
+                    'jenis'      => $jenis,
+                    'keterangan' => $nama,
+                ];
+            }
+
+            if (! empty($valid)) {
+                $parsedItems = $valid;
+                $usedSource  = $label;
+                break;
+            }
+        }
+
+        if (empty($parsedItems)) {
+            return [
+                'ok' => false, 'tahun' => $tahun, 'sumber' => '', 'total_api' => 0,
+                'inserted' => 0, 'updated' => 0, 'skipped' => 0,
+                'message' => "Data Hari Libur Nasional resmi tahun {$tahun} belum tersedia dari API atau koneksi ke server API gagal.",
+            ];
+        }
+
+        $db           = \Config\Database::connect();
+        $existingRows = $db->table('kalender_libur_cuti')->where('tahun', $tahun)->get()->getResultArray();
+        $existingMap  = [];
+        foreach ($existingRows as $er) {
+            if (! empty($er['tanggal'])) {
+                $existingMap[(string) $er['tanggal']] = $er;
+            }
+        }
+
+        $inserted = 0;
+        $updated  = 0;
+        $skipped  = 0;
+
+        foreach ($parsedItems as $tgl => $item) {
+            if (isset($existingMap[$tgl])) {
+                if (! $timpaEksisting) {
+                    $skipped++;
+                    continue;
+                }
+                $db->table('kalender_libur_cuti')
+                    ->where('id', (int) $existingMap[$tgl]['id'])
+                    ->update([
+                        'jenis'      => $item['jenis'],
+                        'keterangan' => $item['keterangan'],
+                    ]);
+                $updated++;
+            } else {
+                $db->table('kalender_libur_cuti')->insert([
+                    'tanggal'    => $tgl,
+                    'tahun'      => $tahun,
+                    'jenis'      => $item['jenis'],
+                    'keterangan' => $item['keterangan'],
+                ]);
+                $inserted++;
+            }
+        }
+
+        $msg = "Sinkronisasi tahun {$tahun} dari {$usedSource} selesai: {$inserted} tanggal baru ditambahkan";
+        if ($updated > 0) {
+            $msg .= ", {$updated} diperbarui";
+        }
+        if ($skipped > 0) {
+            $msg .= ", {$skipped} tanggal yang sudah ada dipertahankan";
+        }
+        $msg .= '.';
+
+        return [
+            'ok'        => true,
+            'tahun'     => $tahun,
+            'sumber'    => $usedSource,
+            'total_api' => count($parsedItems),
+            'inserted'  => $inserted,
+            'updated'   => $updated,
+            'skipped'   => $skipped,
+            'message'   => $msg,
+        ];
+    }
+
+    private function fetchJsonUrl(string $url): ?string
+    {
+        if (function_exists('curl_init')) {
+            $ch = curl_init($url);
+            if ($ch !== false) {
+                curl_setopt_array($ch, [
+                    CURLOPT_RETURNTRANSFER => true,
+                    CURLOPT_FOLLOWLOCATION => true,
+                    CURLOPT_CONNECTTIMEOUT => 6,
+                    CURLOPT_TIMEOUT        => 10,
+                    CURLOPT_HTTPHEADER     => ['Accept: application/json', 'User-Agent: SIMPEG-BGTK-Lampung/1.0'],
+                ]);
+                $body = curl_exec($ch);
+                $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+                curl_close($ch);
+                if (is_string($body) && $body !== '' && $code >= 200 && $code < 300) {
+                    return $body;
+                }
+            }
+        }
+
+        $ctx = stream_context_create([
+            'http' => [
+                'timeout'       => 10,
+                'ignore_errors' => true,
+                'header'        => "Accept: application/json\r\nUser-Agent: SIMPEG-BGTK-Lampung/1.0\r\n",
+            ],
+        ]);
+        $raw = @file_get_contents($url, false, $ctx);
+        return is_string($raw) && $raw !== '' ? $raw : null;
+    }
 }

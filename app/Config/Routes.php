@@ -61,6 +61,8 @@ $routes->post('/abk/update/(:segment)',     'Abk::update/$1',    ['filter' => 'r
 $routes->post('/abk/hapus/(:segment)/(:num)', 'Abk::hapus/$1/$2', ['filter' => 'role:super_admin,admin,kepala,pegawai']);
 
 // ─── TNA ──────────────────────────────────────────────────────────────────────
+$routes->get('/tna/rekap',                           'Tna::rekap',             ['filter' => 'role:super_admin,admin,kepala']);
+$routes->post('/tna/simpan-matriks/(:segment)',       'Tna::simpanMatriks/$1',  ['filter' => 'role:super_admin,admin,kepala,pegawai']);
 $routes->get('/tna/(:segment)',                      'Tna::index/$1',          ['filter' => 'auth']);
 $routes->post('/tna/simpan/(:segment)',               'Tna::simpan/$1',         ['filter' => 'role:super_admin,admin,kepala,pegawai']);
 $routes->post('/tna/update/(:segment)',               'Tna::update/$1',         ['filter' => 'role:super_admin,admin,kepala,pegawai']);
@@ -99,6 +101,7 @@ $routes->get('/rekap-cuti',                          'Penugasan::rekapCuti',    
 $routes->post('/rekap-cuti/simpan-saldo',            'Penugasan::simpanSaldoCuti',   ['filter' => 'role:super_admin,admin']);
 $routes->post('/rekap-cuti/simpan-libur',            'Penugasan::simpanHariLibur',   ['filter' => 'role:super_admin,admin']);
 $routes->post('/rekap-cuti/hapus-libur/(:num)',      'Penugasan::hapusHariLibur/$1', ['filter' => 'role:super_admin,admin']);
+$routes->post('/rekap-cuti/tarik-libur-api',         'Penugasan::tarikLiburApi',     ['filter' => 'role:super_admin,admin']);
 
 // ─── PENYUSUN DRAFT SURAT TUGAS (SPT) & SURAT KEPUTUSAN (SK) — KHUSUS SUPER ADMIN ──
 $routes->get('/draft-surat',                            'DraftSurat::index',              ['filter' => 'role:super_admin']);

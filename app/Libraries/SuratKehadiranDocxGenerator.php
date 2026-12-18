@@ -100,7 +100,6 @@ class SuratKehadiranDocxGenerator
         $tanggalKejadianIndo = trim((string) ($d['tanggal_kejadian_indo'] ?? ''));
         $pukulWib            = trim((string) ($d['pukul_wib'] ?? ''));
         $alasan              = trim((string) ($d['alasan'] ?? ''));
-        $waktuAbsen          = (($d['waktu_absen'] ?? 'pulang') === 'datang') ? 'datang' : 'pulang';
         $tanggalSuratIndo    = trim((string) ($d['tanggal_surat_indo'] ?? ''));
 
         $subJudul = ($jenisSurat === 'lupa_absen')
@@ -161,27 +160,25 @@ class SuratKehadiranDocxGenerator
         $pegawaiRows = [
             ['Nama', $pegawaiNama],
             ['NIP', $pegawaiNip],
+            ['Pangkat/Gol', $pegawaiGolongan !== '' ? $pegawaiGolongan : '-'],
+            ['Jabatan', $pegawaiJabatan !== '' ? $pegawaiJabatan : '-'],
         ];
-        if ($isPtp) {
-            $pegawaiRows[] = ['Pangkat/Gol', $pegawaiGolongan !== '' ? $pegawaiGolongan : '-'];
-        }
-        $pegawaiRows[] = ['Jabatan', $pegawaiJabatan !== '' ? $pegawaiJabatan : '-'];
 
         $body .= $this->buildBiodataTable($pegawaiRows);
 
         // 5. Kalimat Inti Kejadian (Terlambat Hadir vs Lupa Mengisi Daftar Hadir)
         if ($jenisSurat === 'lupa_absen') {
             $kalimatInti = sprintf(
-                'Pada hari %s tanggal %s benar-benar %s pada pukul %s WIB',
+                'Pada hari %s tanggal %s benar benar (pulang / datang) pada pukul %s WIB',
                 $hari,
                 $tanggalKejadianIndo,
-                $waktuAbsen,
                 $pukulWib
             );
             $body .= $this->pText($kalimatInti, [
                 'align'  => 'both',
-                'before' => 140,
+                'before' => 15,
                 'after'  => 140,
+                'line'   => 260,
             ]);
         } else {
             $kalimatInti = sprintf(
@@ -192,18 +189,17 @@ class SuratKehadiranDocxGenerator
             );
             $body .= $this->pText($kalimatInti, [
                 'align'  => 'both',
-                'before' => 140,
-                'after'  => 40,
+                'before' => 15,
+                'after'  => 15,
+                'line'   => 260,
             ]);
 
-            $teksAlasan = $alasan !== ''
-                ? ('dengan alasan : ' . $alasan)
-                : 'dengan alasan : ........................................................................................';
+            $isiAlasan = $alasan !== ''
+                ? $alasan
+                : '................................................................................';
 
-            $body .= $this->pText($teksAlasan, [
-                'align'  => 'both',
-                'before' => 0,
-                'after'  => 140,
+            $body .= $this->buildBiodataTable([
+                ['Dengan alasan', $isiAlasan],
             ]);
         }
 
@@ -215,7 +211,7 @@ class SuratKehadiranDocxGenerator
 
         $body .= $this->pText($pernyataan, [
             'align'  => 'both',
-            'before' => 0,
+            'before' => ($jenisSurat === 'lupa_absen') ? 0 : 140,
             'after'  => 140,
         ]);
 

@@ -24,20 +24,538 @@ $canEdit = $can_edit ?? ($role !== 'kepala' || ($nip ?? '') === session()->get('
 </div>
 <?php endif; ?>
 
+<?php
+$matriksProfile   = $matriksProfile ?? [];
+$matriksRow       = $matriksRow ?? null;
+$aspekList        = $aspekList ?? [];
+$hasilMatriks     = $hasilMatriks ?? ['scores' => [], 'aspek_dinilai' => 0, 'jumlah_nilai' => null, 'status' => 'Belum Dinilai'];
+$navList          = $navList ?? [];
+$isReviewer       = ! empty($is_reviewer);
+$canNilaiMatriks  = $can_nilai_matriks ?? in_array((string) $role, ['super_admin', 'admin'], true);
+$golSuggest       = trim((string) ($pegawai['golongan'] ?? ($matriksProfile['gol_excel'] ?? '')));
+?>
+
+<style>
+.tna-matriks-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+    margin-bottom: 18px;
+}
+@media (max-width: 768px) {
+    .tna-matriks-grid { grid-template-columns: 1fr; }
+}
+.tna-stat-box {
+    background: rgba(255,255,255,0.03);
+    border: 1px solid rgba(255,255,255,0.09);
+    border-radius: 10px;
+    padding: 14px 16px;
+}
+.tna-stat-label {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: var(--text-muted, #94a3b8);
+    margin-bottom: 6px;
+}
+.tna-stat-val {
+    font-size: 22px;
+    font-weight: 700;
+    line-height: 1.2;
+}
+.tna-legend-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 14px;
+    font-size: 12px;
+}
+.tna-legend-pill {
+    padding: 5px 10px;
+    border-radius: 999px;
+    border: 1px solid rgba(255,255,255,0.12);
+    background: rgba(255,255,255,0.04);
+}
+.tna-score-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+}
+.tna-score-btns {
+    display: flex;
+    gap: 4px;
+}
+.tna-score-btn {
+    width: 30px;
+    height: 30px;
+    border-radius: 6px;
+    border: 1px solid rgba(255,255,255,0.18);
+    background: rgba(255,255,255,0.04);
+    color: inherit;
+    font-weight: 600;
+    font-size: 13px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+.tna-score-btn:hover:not(:disabled) {
+    border-color: var(--accent, #3b82f6);
+    background: rgba(59,130,246,0.16);
+}
+.tna-score-btn.active-1 { background: rgba(239,68,68,0.25); border-color: #ef4444; color: #fca5a5; }
+.tna-score-btn.active-2 { background: rgba(59,130,246,0.25); border-color: #3b82f6; color: #93c5fd; }
+.tna-score-btn.active-3 { background: rgba(16,185,129,0.25); border-color: #10b981; color: #6ee7b7; }
+.tna-score-input {
+    width: 74px !important;
+    text-align: center;
+    font-weight: 700;
+    font-size: 14px;
+}
+.tna-badge-status {
+    display: inline-block;
+    padding: 5px 12px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.4px;
+}
+.tna-badge-kompeten { background: rgba(16,185,129,0.2); color: #34d399; border: 1px solid rgba(16,185,129,0.45); }
+.tna-badge-tidak { background: rgba(239,68,68,0.2); color: #f87171; border: 1px solid rgba(239,68,68,0.45); }
+.tna-badge-belum { background: rgba(148,163,184,0.18); color: #cbd5e1; border: 1px solid rgba(148,163,184,0.35); }
+.tna-note-box {
+    margin-top: 16px;
+    padding: 12px 16px;
+    border-radius: 8px;
+    background: rgba(59,130,246,0.08);
+    border: 1px solid rgba(59,130,246,0.25);
+    font-size: 12.5px;
+}
+.tna-note-box ol {
+    margin: 6px 0 0 18px;
+    padding: 0;
+}
+.tna-note-box li { margin-bottom: 3px; }
+@media print {
+    .sidebar, .topbar, .no-print, button, select, .btn-primary-dark, .btn-outline-dark, .tna-score-btns {
+        display: none !important;
+    }
+    .main-content { margin-left: 0 !important; padding: 0 !important; }
+    .card-dark { border: 1px solid #ccc !important; background: #fff !important; color: #000 !important; }
+}
+</style>
+
 <div class="card-dark" style="margin-bottom:20px;">
-    <div class="card-body-dark" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;">
+    <div class="card-body-dark" style="display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:14px;">
         <div>
-            <h4 style="margin-bottom:4px;"><i class="fas fa-brain" style="color:var(--accent);margin-right:8px;"></i><?= esc($pegawai['nama'] ?? '-') ?></h4>
-            <p style="color:var(--text-muted);font-size:13px;margin:0;">NIP: <?= esc($nip) ?> &mdash; Training Needs Analysis (TNA)</p>
+            <h4 style="margin-bottom:6px;">
+                <i class="fas fa-brain" style="color:var(--accent);margin-right:8px;"></i><?= esc($pegawai['nama'] ?? ($matriksProfile['nama'] ?? '-')) ?>
+            </h4>
+            <p style="color:var(--text-muted);font-size:13px;margin:0 0 8px 0;">
+                NIP: <strong><?= esc($nip) ?></strong> &mdash; Training Needs Analysis (TNA)
+            </p>
+            <div style="display:flex;flex-wrap:wrap;gap:6px;font-size:12px;">
+                <?php if (! empty($matriksProfile['jabatan_nama'])): ?>
+                <span style="padding:3px 10px;border-radius:6px;background:rgba(59,130,246,0.16);color:#93c5fd;border:1px solid rgba(59,130,246,0.3);">
+                    <i class="fas fa-briefcase" style="margin-right:4px;"></i><?= esc($matriksProfile['jabatan_nama']) ?>
+                </span>
+                <?php endif; ?>
+                <?php if (! empty($matriksProfile['kelas_jabatan']) && $matriksProfile['kelas_jabatan'] !== '-'): ?>
+                <span style="padding:3px 10px;border-radius:6px;background:rgba(16,185,129,0.14);color:#6ee7b7;border:1px solid rgba(16,185,129,0.3);">
+                    <?= esc($matriksProfile['kelas_jabatan']) ?>
+                </span>
+                <?php endif; ?>
+                <?php if ($golSuggest !== '' && $golSuggest !== '-'): ?>
+                <span style="padding:3px 10px;border-radius:6px;background:rgba(245,158,11,0.14);color:#fcd34d;border:1px solid rgba(245,158,11,0.3);">
+                    Gol: <?= esc($golSuggest) ?>
+                </span>
+                <?php endif; ?>
+                <?php if (! empty($matriksProfile['bagian'])): ?>
+                <span style="padding:3px 10px;border-radius:6px;background:rgba(255,255,255,0.06);color:var(--text-muted);">
+                    <?= esc($matriksProfile['bagian']) ?>
+                </span>
+                <?php endif; ?>
+            </div>
         </div>
-        <?php if ($canEdit): ?>
-        <button type="button" class="btn-primary-dark" data-toggle="modal" data-target="#modalTambahTna">
-            <i class="fas fa-plus"></i> Tambah Usulan Pelatihan
-        </button>
-        <?php endif; ?>
+        <div class="no-print" style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
+            <?php if ($isReviewer && ! empty($navList)): ?>
+            <select class="form-control form-control-sm" style="width:240px;max-width:100%;" onchange="if(this.value) window.location.href=this.value;" title="Pindah cepat antar pegawai">
+                <option value="">-- Pindah Cepat Pegawai --</option>
+                <?php
+                $groupedNav = [];
+                foreach ($navList as $nv) {
+                    $groupedNav[$nv['bagian']][] = $nv;
+                }
+                foreach ($groupedNav as $bagLabel => $items): ?>
+                    <optgroup label="<?= esc($bagLabel) ?>">
+                    <?php foreach ($items as $it): ?>
+                        <option value="<?= base_url('tna/' . urlencode($it['nip'])) ?>" <?= ($it['nip'] === $nip) ? 'selected' : '' ?>>
+                            <?= esc($it['nama']) ?> (<?= esc($it['jabatan_nama']) ?>)
+                        </option>
+                    <?php endforeach; ?>
+                    </optgroup>
+                <?php endforeach; ?>
+            </select>
+            <a href="<?= base_url('tna/rekap') ?>" class="btn-outline-dark" style="padding:7px 12px;font-size:13px;text-decoration:none;border-radius:8px;border:1px solid rgba(255,255,255,0.2);">
+                <i class="fas fa-th-list"></i> Rekap 54 Pegawai
+            </a>
+            <?php endif; ?>
+            <button type="button" class="btn-outline-dark" onclick="window.print()" style="padding:7px 12px;font-size:13px;border-radius:8px;border:1px solid rgba(255,255,255,0.2);background:transparent;color:inherit;cursor:pointer;">
+                <i class="fas fa-print"></i> Cetak
+            </button>
+            <?php if ($canEdit): ?>
+            <button type="button" class="btn-primary-dark" data-toggle="modal" data-target="#modalTambahTna">
+                <i class="fas fa-plus"></i> Tambah Usulan Pelatihan
+            </button>
+            <?php endif; ?>
+        </div>
     </div>
 </div>
 
+<!-- ═══ CARD MATRIKS KOMPETENSI TNA (SU - MATRIK KOMPETENSI) ═══════════════════ -->
+<div class="card-dark" style="margin-bottom:22px;">
+    <div class="card-header-dark" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+        <div>
+            <h5 style="margin:0;"><i class="fas fa-clipboard-check" style="color:var(--accent);margin-right:8px;"></i>Matriks Kompetensi Jabatan (Acuan SU - Matrik Kompetensi)</h5>
+            <?php if (! empty($matriksProfile['regulasi'])): ?>
+            <small style="color:var(--text-muted);display:block;margin-top:3px;"><?= esc($matriksProfile['regulasi']) ?></small>
+            <?php endif; ?>
+        </div>
+        <span style="font-size:12px;color:var(--text-muted);">
+            <?php if ($canNilaiMatriks): ?>
+                Isi <strong>Kondisi Aktual</strong>, <strong>Nilai (1&ndash;3)</strong>, &amp; <strong>Rekomendasi TNA</strong> &mdash; nilai total &amp; status terhitung otomatis.
+            <?php else: ?>
+                Anda mengisi <strong>Kondisi Kompetensi Aktual</strong>; kolom <strong>Nilai (1&ndash;3)</strong> &amp; <strong>Rekomendasi TNA</strong> diisi oleh Admin / Subbag Umum.
+            <?php endif; ?>
+        </span>
+    </div>
+    <div class="card-body-dark">
+        <?php
+        $jmlNilai    = $hasilMatriks['jumlah_nilai'];
+        $statusKomp  = $hasilMatriks['status'];
+        $aspekDinilai = (int) $hasilMatriks['aspek_dinilai'];
+        $badgeClass  = $statusKomp === 'KOMPETEN'
+            ? 'tna-badge-kompeten'
+            : ($statusKomp === 'TIDAK KOMPETEN' ? 'tna-badge-tidak' : 'tna-badge-belum');
+        $pctNilai    = $jmlNilai !== null ? min(100, (int) round(($jmlNilai / 24) * 100)) : 0;
+        ?>
+
+        <div class="tna-matriks-grid">
+            <div class="tna-stat-box">
+                <div class="tna-stat-label">Aspek Dinilai</div>
+                <div class="tna-stat-val"><span id="matriksAspekDinilai"><?= $aspekDinilai ?></span> <span style="font-size:14px;font-weight:400;color:var(--text-muted);">/ 8 Aspek</span></div>
+            </div>
+            <div class="tna-stat-box">
+                <div class="tna-stat-label">Jumlah Nilai Kompetensi (Maks. 24)</div>
+                <div class="tna-stat-val">
+                    <span id="matriksJumlahNilai"><?= $jmlNilai !== null ? $jmlNilai : '-' ?></span>
+                    <span style="font-size:14px;font-weight:400;color:var(--text-muted);">/ 24</span>
+                </div>
+                <div style="margin-top:8px;height:6px;border-radius:999px;background:rgba(255,255,255,0.08);overflow:hidden;">
+                    <div id="matriksProgressBar" style="height:100%;width:<?= $pctNilai ?>%;background:<?= ($jmlNilai !== null && $jmlNilai >= 18) ? '#10b981' : '#f59e0b' ?>;transition:width 0.2s ease;"></div>
+                </div>
+            </div>
+            <div class="tna-stat-box">
+                <div class="tna-stat-label">Status Otomatis (&ge; 18 Kompeten)</div>
+                <div style="margin-top:2px;">
+                    <span id="matriksStatusBadge" class="tna-badge-status <?= $badgeClass ?>"><?= esc($statusKomp) ?></span>
+                </div>
+                <div style="font-size:11px;color:var(--text-muted);margin-top:6px;">
+                    Rumus: &ge; 18 = KOMPETEN | &lt; 18 = TIDAK KOMPETEN
+                </div>
+            </div>
+        </div>
+
+        <div class="tna-legend-bar">
+            <span class="tna-legend-pill"><strong style="color:#f87171;">Nilai 1</strong> = Tidak sesuai / di bawah standar</span>
+            <span class="tna-legend-pill"><strong style="color:#60a5fa;">Nilai 2</strong> = Sesuai standar syarat jabatan</span>
+            <span class="tna-legend-pill"><strong style="color:#34d399;">Nilai 3 (Maks)</strong> = Melampaui standar syarat jabatan</span>
+        </div>
+
+        <div id="tnaLimitToast" style="display:none;margin-bottom:12px;padding:8px 12px;border-radius:8px;background:rgba(245,158,11,0.18);border:1px solid rgba(245,158,11,0.45);color:#fcd34d;font-size:12.5px;">
+            <i class="fas fa-exclamation-triangle" style="margin-right:6px;"></i>
+            Nilai maksimal tiap aspek adalah <strong>3</strong> (sesuai validasi Excel: 1, 2, atau 3). Nilai otomatis disesuaikan ke 3.
+        </div>
+
+        <form method="post" action="<?= base_url('tna/simpan-matriks/' . urlencode($nip)) ?>" id="formMatriksTna">
+            <?= csrf_field() ?>
+
+            <div class="table-responsive">
+                <table class="table table-bordered table-dark-custom" style="margin-bottom:16px;font-size:13px;">
+                    <thead>
+                        <tr>
+                            <th style="width:45px;text-align:center;">No</th>
+                            <th style="width:170px;">Aspek Kompetensi</th>
+                            <th style="min-width:260px;">Syarat Jabatan <span style="font-weight:400;font-size:11px;color:var(--text-muted);">(Otomatis)</span></th>
+                            <th style="min-width:260px;">Kondisi Kompetensi Aktual <span style="font-weight:400;font-size:11px;color:#60a5fa;">(Diisi Pegawai/Admin)</span></th>
+                            <th style="width:165px;text-align:center;">Nilai <span style="font-weight:400;font-size:11px;color:#34d399;">(1 &ndash; 3 | Admin)</span></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php foreach ($aspekList as $no => $asp):
+                            $syaratText = trim((string) ($matriksProfile['syarat'][$no] ?? ''));
+                            $aktualVal  = (string) ($matriksRow[$asp['db_aktual']] ?? '');
+                            $nilaiVal   = $hasilMatriks['scores'][$no] ?? null;
+                        ?>
+                        <tr>
+                            <td style="text-align:center;font-weight:700;vertical-align:top;"><?= $no ?></td>
+                            <td style="font-weight:600;vertical-align:top;">
+                                <?= esc($asp['label']) ?>
+                            </td>
+                            <td style="vertical-align:top;color:var(--text-muted);line-height:1.45;">
+                                <?php if ($syaratText !== ''): ?>
+                                    <?= nl2br(esc($syaratText)) ?>
+                                <?php else: ?>
+                                    <em>- (Tidak dipersyaratkan khusus pada tabel acuan jabatan ini)</em>
+                                <?php endif; ?>
+                            </td>
+                            <td style="vertical-align:top;">
+                                <textarea
+                                    name="<?= esc($asp['db_aktual']) ?>"
+                                    id="aktual_aspek_<?= $no ?>"
+                                    rows="2"
+                                    class="form-control form-control-sm"
+                                    placeholder="Isi kondisi aktual <?= esc(strtolower($asp['label'])) ?> pegawai..."
+                                    <?= $canEdit ? '' : 'readonly' ?>
+                                ><?= esc($aktualVal) ?></textarea>
+                                <?php if ($no === 4 && $canEdit && $golSuggest !== '' && $golSuggest !== '-'): ?>
+                                <div style="margin-top:4px;" class="no-print">
+                                    <button type="button"
+                                        class="btn btn-xs"
+                                        style="font-size:11px;padding:2px 8px;border-radius:5px;border:1px solid rgba(255,255,255,0.2);background:rgba(255,255,255,0.05);color:#fcd34d;cursor:pointer;"
+                                        onclick="var el=document.getElementById('aktual_aspek_4'); if(el){ el.value=<?= json_encode($golSuggest) ?>; el.focus(); }">
+                                        <i class="fas fa-magic"></i> Isi dari data pegawai: <?= esc($golSuggest) ?>
+                                    </button>
+                                </div>
+                                <?php endif; ?>
+                            </td>
+                            <td style="vertical-align:top;text-align:center;">
+                                <div class="tna-score-wrap">
+                                    <?php if ($canNilaiMatriks): ?>
+                                    <div class="tna-score-btns no-print">
+                                        <?php for ($s = 1; $s <= 3; $s++): ?>
+                                        <button type="button"
+                                            class="tna-score-btn <?= ($nilaiVal === $s) ? 'active-' . $s : '' ?>"
+                                            data-aspek="<?= $no ?>"
+                                            data-val="<?= $s ?>"
+                                            title="Pilih nilai <?= $s ?>">
+                                            <?= $s ?>
+                                        </button>
+                                        <?php endfor; ?>
+                                        <button type="button"
+                                            class="tna-score-btn"
+                                            data-aspek="<?= $no ?>"
+                                            data-val=""
+                                            title="Kosongkan nilai aspek ini"
+                                            style="width:26px;font-size:11px;color:var(--text-muted);">
+                                            &times;
+                                        </button>
+                                    </div>
+                                    <?php endif; ?>
+                                    <input
+                                        type="number"
+                                        name="<?= esc($asp['db_nilai']) ?>"
+                                        id="nilai_aspek_<?= $no ?>"
+                                        data-aspek="<?= $no ?>"
+                                        class="form-control form-control-sm tna-score-input"
+                                        min="1"
+                                        max="3"
+                                        step="1"
+                                        placeholder="<?= $canNilaiMatriks ? '1-3' : 'Admin' ?>"
+                                        value="<?= $nilaiVal !== null ? (int) $nilaiVal : '' ?>"
+                                        title="<?= $canNilaiMatriks ? 'Nilai 1 s/d 3' : 'Hanya dapat diisi oleh Admin / Subbag Umum' ?>"
+                                        <?= $canNilaiMatriks ? '' : 'readonly style="opacity:0.78;cursor:not-allowed;"' ?>
+                                    >
+                                </div>
+                            </td>
+                        </tr>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="form-group" style="margin-bottom:14px;">
+                <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:6px;">
+                    <label for="rekomendasiTnaField" style="font-weight:600;margin:0;">
+                        Rekomendasi Pengembangan Kompetensi (TNA)
+                        <?php if (! $canNilaiMatriks): ?>
+                            <span style="font-weight:400;font-size:11.5px;color:var(--text-muted);">(Diisi oleh Admin / Subbag Umum)</span>
+                        <?php endif; ?>
+                    </label>
+                    <?php if ($canEdit && ($canNilaiMatriks || trim((string) ($matriksRow['rekomendasi_tna'] ?? '')) !== '')): ?>
+                    <button type="button" id="btnSalinKeUsulan" class="btn btn-sm no-print"
+                        style="font-size:12px;padding:4px 10px;border-radius:6px;border:1px solid rgba(59,130,246,0.4);background:rgba(59,130,246,0.12);color:#93c5fd;cursor:pointer;">
+                        <i class="fas fa-arrow-down"></i> Jadikan Usulan Pelatihan
+                    </button>
+                    <?php endif; ?>
+                </div>
+                <textarea
+                    name="rekomendasi_tna"
+                    id="rekomendasiTnaField"
+                    rows="3"
+                    class="form-control"
+                    placeholder="<?= $canNilaiMatriks ? 'Contoh: Disarankan mengikuti Diklat Teknis / Sertifikasi Kompetensi Jabatan sesuai gap kompetensi atau kebutuhan pelatihan fungsional...' : 'Akan diisi oleh Admin / Subbag Umum setelah memverifikasi kondisi kompetensi aktual Anda.' ?>"
+                    <?= $canNilaiMatriks ? '' : 'readonly style="opacity:0.8;cursor:not-allowed;"' ?>
+                ><?= esc((string) ($matriksRow['rekomendasi_tna'] ?? '')) ?></textarea>
+            </div>
+
+            <div class="tna-note-box">
+                <strong><i class="fas fa-info-circle" style="margin-right:5px;"></i>Catatan Kriteria Penilaian (Acuan SU - Matrik Kompetensi):</strong>
+                <ol>
+                    <li>Nilai <strong>1</strong> = tidak sesuai standar / di bawah standar syarat jabatan.</li>
+                    <li>Nilai <strong>2</strong> = sesuai standar syarat jabatan (berdasarkan regulasi 2023&ndash;2025 &amp; Kepmendikdasmen No. 1/M/2025).</li>
+                    <li>Nilai <strong>3</strong> = melampaui standar syarat jabatan <em>(nilai maksimal per aspek = 3)</em>.</li>
+                    <li>Akumulasi Nilai Matriks <strong>&ge; 18</strong> = <strong>KOMPETEN</strong>; <strong>&lt; 18</strong> = <strong>TIDAK KOMPETEN</strong> (total maksimal = 24).</li>
+                    <li>Walaupun akumulasi Nilai Matriks <strong>&ge; 18 (KOMPETEN)</strong>, pegawai tetap membutuhkan Diklat/Pelatihan (TNA) untuk pemenuhan pelatihan fungsional/sertifikasi jabatan.</li>
+                </ol>
+            </div>
+
+            <div class="no-print" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-top:16px;">
+                <small style="color:var(--text-muted);">
+                    <?php if (! empty($matriksRow['updated_at'])): ?>
+                        Terakhir disimpan: <strong><?= esc($matriksRow['updated_at']) ?></strong>
+                        <?php if (! empty($matriksRow['updated_by'])): ?>
+                            oleh <?= esc($matriksRow['updated_by']) ?>
+                        <?php endif; ?>
+                    <?php else: ?>
+                        Belum ada data tersimpan di Matriks Kompetensi pegawai ini.
+                    <?php endif; ?>
+                </small>
+                <?php if ($canEdit): ?>
+                <button type="submit" class="btn-primary-dark" style="padding:9px 20px;">
+                    <i class="fas fa-save"></i> <?= $canNilaiMatriks ? 'Simpan Matriks Kompetensi' : 'Simpan Kondisi Aktual' ?>
+                </button>
+                <?php endif; ?>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+(function () {
+    var scoreInputs = document.querySelectorAll('.tna-score-input');
+    var scoreBtns   = document.querySelectorAll('.tna-score-btn');
+    var limitToast  = document.getElementById('tnaLimitToast');
+    var toastTimer  = null;
+
+    function showLimitWarning() {
+        if (!limitToast) return;
+        limitToast.style.display = 'block';
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(function () {
+            limitToast.style.display = 'none';
+        }, 3500);
+    }
+
+    function syncButtonStates(aspekNo, valStr) {
+        scoreBtns.forEach(function (btn) {
+            if (String(btn.getAttribute('data-aspek')) !== String(aspekNo)) return;
+            btn.classList.remove('active-1', 'active-2', 'active-3');
+            var bVal = btn.getAttribute('data-val');
+            if (bVal !== '' && bVal === valStr) {
+                btn.classList.add('active-' + bVal);
+            }
+        });
+    }
+
+    function recalcMatriks() {
+        var count = 0;
+        var sum   = 0;
+
+        scoreInputs.forEach(function (inp) {
+            var aspekNo = inp.getAttribute('data-aspek');
+            var raw = String(inp.value || '').trim();
+            if (raw === '') {
+                syncButtonStates(aspekNo, '');
+                return;
+            }
+            var num = parseInt(raw, 10);
+            if (isNaN(num)) {
+                inp.value = '';
+                syncButtonStates(aspekNo, '');
+                return;
+            }
+            if (num > 3) {
+                num = 3;
+                inp.value = '3';
+                showLimitWarning();
+            } else if (num < 1) {
+                num = 1;
+                inp.value = '1';
+            }
+            count++;
+            sum += num;
+            syncButtonStates(aspekNo, String(num));
+        });
+
+        var elCount  = document.getElementById('matriksAspekDinilai');
+        var elSum    = document.getElementById('matriksJumlahNilai');
+        var elStatus = document.getElementById('matriksStatusBadge');
+        var elBar    = document.getElementById('matriksProgressBar');
+
+        if (elCount) elCount.textContent = String(count);
+        if (elSum) elSum.textContent = count > 0 ? String(sum) : '-';
+
+        var statusText = 'Belum Dinilai';
+        var badgeCls   = 'tna-badge-belum';
+        if (count > 0) {
+            if (sum >= 18) {
+                statusText = 'KOMPETEN';
+                badgeCls   = 'tna-badge-kompeten';
+            } else {
+                statusText = 'TIDAK KOMPETEN';
+                badgeCls   = 'tna-badge-tidak';
+            }
+        }
+        if (elStatus) {
+            elStatus.textContent = statusText;
+            elStatus.className   = 'tna-badge-status ' + badgeCls;
+        }
+        if (elBar) {
+            var pct = count > 0 ? Math.min(100, Math.round((sum / 24) * 100)) : 0;
+            elBar.style.width = pct + '%';
+            elBar.style.background = (count > 0 && sum >= 18) ? '#10b981' : '#f59e0b';
+        }
+    }
+
+    scoreBtns.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            var aspekNo = btn.getAttribute('data-aspek');
+            var val     = btn.getAttribute('data-val');
+            var inp     = document.getElementById('nilai_aspek_' + aspekNo);
+            if (!inp || inp.readOnly) return;
+            inp.value = val;
+            recalcMatriks();
+        });
+    });
+
+    scoreInputs.forEach(function (inp) {
+        inp.addEventListener('input', recalcMatriks);
+        inp.addEventListener('change', recalcMatriks);
+    });
+
+    var btnSalin = document.getElementById('btnSalinKeUsulan');
+    if (btnSalin) {
+        btnSalin.addEventListener('click', function () {
+            var rek = document.getElementById('rekomendasiTnaField');
+            var modalEl = document.getElementById('modalTambahTna');
+            if (!modalEl) return;
+            if (rek && rek.value.trim() !== '') {
+                var targetInput = modalEl.querySelector('input[name="nama_pelatihan"], input[name="kompetensi_dibutuhkan"], textarea');
+                if (targetInput) {
+                    targetInput.value = rek.value.trim().slice(0, 250);
+                }
+            }
+            if (window.jQuery && window.jQuery.fn && window.jQuery.fn.modal) {
+                window.jQuery('#modalTambahTna').modal('show');
+            }
+        });
+    }
+
+    recalcMatriks();
+})();
+</script>
+
+<!-- ═══ CARD DAFTAR USULAN PELATIHAN / DIKLAT (TINDAK LANJUT TNA) ═══════════════ -->
 <div class="card-dark">
     <div class="card-header-dark">
         <h5><i class="fas fa-chalkboard-teacher header-icon"></i> Daftar Analisis &amp; Usulan Pelatihan</h5>

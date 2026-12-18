@@ -6,15 +6,6 @@ $canEdit      = in_array($role ?? '', ['super_admin', 'admin'], true);
 $tahunAktif   = (int) ($tahunAktif ?? date('Y'));
 $cutiQuotaMap = $cutiQuotaMap ?? [];
 $kalenderList = $kalenderList ?? [];
-$summaryStats = $summaryStats ?? [
-    'total_pegawai'           => count($cutiQuotaMap),
-    'pegawai_dapat_pengganti' => 0,
-    'total_tambahan_cb'       => 0,
-    'total_hak_tahunan'       => 0,
-    'total_terpakai_tahunan'  => 0,
-    'total_sisa_tahunan'      => 0,
-    'rata_sisa_tahunan'       => 0,
-];
 
 $fmtTglPendek = static function (string $ymd): string {
     $ts = strtotime($ymd);
@@ -39,17 +30,6 @@ foreach ($kalenderList as $kl) {
 <?= $this->include('penugasan/_partials/tabs') ?>
 
 <style>
-    .rc-stats { display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:14px; margin-bottom:20px; }
-    .rc-stat-card { background:var(--bg-card); border:1px solid var(--border); border-radius:var(--radius); padding:16px 18px; display:flex; align-items:center; gap:14px; }
-    .rc-stat-icon { width:44px; height:44px; border-radius:12px; display:flex; align-items:center; justify-content:center; font-size:18px; flex-shrink:0; }
-    .rc-stat-icon.teal   { background:rgba(20,184,166,0.16); color:#14b8a6; }
-    .rc-stat-icon.indigo { background:rgba(99,102,241,0.16); color:var(--accent-light); }
-    .rc-stat-icon.amber  { background:rgba(245,158,11,0.16); color:var(--warning); }
-    .rc-stat-icon.green  { background:rgba(16,185,129,0.16); color:var(--success); }
-    .rc-stat-val { font-size:22px; font-weight:800; color:var(--text-primary); line-height:1.15; }
-    .rc-stat-lbl { font-size:12px; color:var(--text-muted); margin-top:2px; }
-    .rc-stat-sub { font-size:11px; color:var(--text-secondary); margin-top:3px; }
-
     .rc-table-wrap { overflow:auto; max-height:70vh; }
     .tbl-rc { width:100%; border-collapse:collapse; font-size:12.5px; }
     .tbl-rc thead th { position:sticky; top:0; z-index:4; background:var(--bg-secondary); color:var(--text-secondary); font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.4px; padding:10px 10px; border-bottom:1px solid var(--border-accent); white-space:nowrap; }
@@ -70,42 +50,6 @@ foreach ($kalenderList as $kl) {
     .rc-rule-table th, .rc-rule-table td { font-size:12px; padding:8px 10px; border:1px solid var(--border); vertical-align:top; }
     .rc-rule-table thead th { background:var(--bg-secondary); color:var(--text-primary); }
 </style>
-
-<!-- RINGKASAN KPI -->
-<div class="rc-stats">
-    <div class="rc-stat-card">
-        <div class="rc-stat-icon indigo"><i class="fas fa-users"></i></div>
-        <div>
-            <div class="rc-stat-val"><?= (int) $summaryStats['total_pegawai'] ?></div>
-            <div class="rc-stat-lbl">Pegawai ASN Terpantau</div>
-            <div class="rc-stat-sub">Tahun Anggaran <?= $tahunAktif ?></div>
-        </div>
-    </div>
-    <div class="rc-stat-card">
-        <div class="rc-stat-icon teal"><i class="fas fa-calendar-plus"></i></div>
-        <div>
-            <div class="rc-stat-val">+<?= (int) $summaryStats['total_tambahan_cb'] ?> <span style="font-size:13px;font-weight:600;">hari</span></div>
-            <div class="rc-stat-lbl">Pengganti Cuti Bersama</div>
-            <div class="rc-stat-sub"><?= (int) $summaryStats['pegawai_dapat_pengganti'] ?> pegawai bertugas saat Cuti Bersama (Kode &amp; SDM)</div>
-        </div>
-    </div>
-    <div class="rc-stat-card">
-        <div class="rc-stat-icon amber"><i class="fas fa-plane-departure"></i></div>
-        <div>
-            <div class="rc-stat-val"><?= (int) $summaryStats['total_terpakai_tahunan'] ?> <span style="font-size:13px;font-weight:600;">hari kerja</span></div>
-            <div class="rc-stat-lbl">Cuti Tahunan Terpakai</div>
-            <div class="rc-stat-sub">Akhir pekan, Libur Nasional &amp; Cuti Bersama dikecualikan</div>
-        </div>
-    </div>
-    <div class="rc-stat-card">
-        <div class="rc-stat-icon green"><i class="fas fa-umbrella-beach"></i></div>
-        <div>
-            <div class="rc-stat-val"><?= (int) $summaryStats['total_sisa_tahunan'] ?> <span style="font-size:13px;font-weight:600;">hari</span></div>
-            <div class="rc-stat-lbl">Total Sisa Cuti Tahunan</div>
-            <div class="rc-stat-sub">Rata-rata <?= esc($summaryStats['rata_sisa_tahunan']) ?> hari kerja / pegawai</div>
-        </div>
-    </div>
-</div>
 
 <!-- TABEL REKAP CUTI ASN -->
 <div class="card-dark">
@@ -383,8 +327,27 @@ foreach ($kalenderList as $kl) {
                 </div>
 
                 <?php if ($canEdit): ?>
+                <div class="pg-panel" style="margin-bottom:12px;border-color:rgba(99,102,241,0.32);">
+                    <div class="pg-panel-title" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+                        <span><i class="fas fa-cloud-download-alt" style="color:var(--accent-light);"></i> Tarik Hari Libur Nasional Otomatis (API)</span>
+                    </div>
+                    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                        <select id="apiSyncTahun" class="form-control-dark sm" style="width:auto;min-width:110px;">
+                            <?php for ($yrOpt = max(2026, $tahunAktif - 1); $yrOpt <= max(2027, $tahunAktif + 2); $yrOpt++): ?>
+                            <option value="<?= $yrOpt ?>" <?= $yrOpt === $tahunAktif ? 'selected' : '' ?>>Tahun <?= $yrOpt ?></option>
+                            <?php endfor; ?>
+                        </select>
+                        <button type="button" id="btnTarikLiburApi" class="btn-primary-dark" style="padding:7px 14px;font-size:12.5px;" onclick="tarikLiburNasionalApi()">
+                            <i class="fas fa-sync-alt"></i> Tarik Libur Nasional
+                        </button>
+                        <span style="font-size:11.5px;color:var(--text-muted);flex:1;min-width:220px;">
+                            Mengambil daftar Hari Libur Nasional resmi (tanpa menimpa tanggal eksisting). Untuk <strong>Cuti Bersama ASN</strong> tetap dapat ditambah/ubah sesuai Keppres di form bawah ini.
+                        </span>
+                    </div>
+                </div>
+
                 <div class="pg-panel" style="margin-bottom:14px;">
-                    <div class="pg-panel-title"><i class="fas fa-plus-circle"></i> Tambah / Perbarui Tanggal Kalender</div>
+                    <div class="pg-panel-title"><i class="fas fa-plus-circle"></i> Tambah / Perbarui Tanggal Kalender Manual</div>
                     <form id="formTambahLibur" onsubmit="submitFormLibur(event)">
                         <div class="row" style="align-items:flex-end;">
                             <div class="col-md-3 form-group" style="margin-bottom:0;">
@@ -623,6 +586,35 @@ function hapusTanggalLibur(id, tanggal) {
                 pgToast(res.message || 'Gagal menghapus tanggal', 'danger');
             }
         });
+    });
+}
+
+function tarikLiburNasionalApi() {
+    const selTahun = document.getElementById('apiSyncTahun');
+    const btn      = document.getElementById('btnTarikLiburApi');
+    const tahun    = selTahun ? Number(selTahun.value) : <?= $tahunAktif ?>;
+    if (!btn) return;
+
+    const origHtml = btn.innerHTML;
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Mengambil API...';
+
+    pgPost('<?= base_url('rekap-cuti/tarik-libur-api') ?>', { tahun: String(tahun) }).then(res => {
+        btn.disabled = false;
+        btn.innerHTML = origHtml;
+
+        if (res.status === 'ok') {
+            pgToast(res.message || 'Berhasil menarik data libur nasional.');
+            setTimeout(() => {
+                if (tahun !== <?= $tahunAktif ?>) {
+                    window.location.href = '<?= base_url('rekap-cuti') ?>?tahun=' + tahun;
+                } else {
+                    location.reload();
+                }
+            }, 650);
+        } else {
+            pgToast(res.message || 'Gagal menarik data dari API.', 'danger');
+        }
     });
 }
 <?php endif; ?>

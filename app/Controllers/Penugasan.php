@@ -114,7 +114,9 @@ class Penugasan extends BaseController
         $cutiList     = $this->riwayatModel->getDaftarCuti(null, null, $tahunAktif);
         $cutiCalc     = new CutiQuotaCalculator();
         $cutiQuotaMap = $cutiCalc->hitungSemuaPegawai($tahunAktif, $pegawaiAll);
-        $nonWorking   = array_keys($cutiCalc->getNonWorkingDateMap($tahunAktif));
+        $nwCur        = $cutiCalc->getNonWorkingDateMap($tahunAktif);
+        $nwNext       = $cutiCalc->getNonWorkingDateMap($tahunAktif + 1);
+        $nonWorking   = array_values(array_unique(array_merge(array_keys($nwCur), array_keys($nwNext))));
 
         return view('penugasan/jadwal', [
             'page_title'       => 'Matriks Jadwal Penugasan SDM ' . $tahunAktif,
@@ -311,6 +313,33 @@ class Penugasan extends BaseController
         return $this->response->setJSON([
             'status'  => 'ok',
             'message' => 'Tanggal berhasil dihapus dari kalender.',
+        ]);
+    }
+
+    public function tarikLiburApi()
+    {
+        $tahun = (int) ($this->request->getPost('tahun') ?: date('Y'));
+        if ($tahun < 2020 || $tahun > 2100) {
+            return $this->response->setJSON([
+                'status'  => 'error',
+                'message' => 'Tahun penarikan kalender libur tidak valid.',
+            ]);
+        }
+
+        $saldoModel = new CutiSaldoModel();
+        $res        = $saldoModel->sinkronLiburNasionalDariApi($tahun, false);
+
+        if (empty($res['ok'])) {
+            return $this->response->setJSON([
+                'status'  => 'error',
+                'message' => $res['message'] ?? 'Gagal menarik data libur nasional dari API.',
+            ]);
+        }
+
+        return $this->response->setJSON([
+            'status'  => 'ok',
+            'message' => $res['message'],
+            'detail'  => $res,
         ]);
     }
 

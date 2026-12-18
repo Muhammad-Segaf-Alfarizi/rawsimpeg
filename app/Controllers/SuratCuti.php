@@ -89,7 +89,7 @@ class SuratCuti extends BaseController
         $tahunAktif       = (int) date('Y');
         $calc             = $this->getCutiCalculator();
         $cutiInfo         = $calc->hitungUntukPegawai($pegawai, $tahunAktif);
-        $nonWorkingMap    = $calc->getNonWorkingDateMap($tahunAktif);
+        $nonWorkingMap    = $calc->getNonWorkingDateMap($tahunAktif) + $calc->getNonWorkingDateMap($tahunAktif + 1);
         $nonWorkingDates  = [];
         foreach ($nonWorkingMap as $tgl => $info) {
             $nonWorkingDates[$tgl] = ($info['jenis'] === 'cuti_bersama' ? 'Cuti Bersama: ' : 'Libur Nasional: ') . ($info['keterangan'] ?: $tgl);

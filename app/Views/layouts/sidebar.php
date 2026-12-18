@@ -89,6 +89,11 @@ $cur  = service('uri')->getSegments();
                 <span class="nav-icon"><i class="fas fa-chart-bar"></i></span> Rekap Penugasan
             </a>
         </div>
+        <div class="nav-item">
+            <a href="<?= base_url('tna/rekap') ?>" class="nav-link-custom <?= (strpos(uri_string(), 'tna/rekap') === 0) ? 'active' : '' ?>">
+                <span class="nav-icon"><i class="fas fa-th-list"></i></span> Rekap Matriks TNA
+            </a>
+        </div>
         <?php if ($role === 'super_admin'): ?>
         <div class="nav-item">
             <a href="<?= base_url('surat-kehadiran') ?>" class="nav-link-custom <?= (in_array('surat-kehadiran', $cur)) ? 'active' : '' ?>">

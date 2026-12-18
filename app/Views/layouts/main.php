@@ -423,6 +423,11 @@ $__noSidebar = ($__role === 'pegawai');
                     <span class="nav-icon"><i class="fas fa-chart-bar"></i></span> Rekap Penugasan
                 </a>
             </div>
+            <div class="nav-item">
+                <a href="<?= base_url('tna/rekap') ?>" class="nav-link-custom <?= (strpos(uri_string(), 'tna/rekap') === 0) ? 'active' : '' ?>">
+                    <span class="nav-icon"><i class="fas fa-th-list"></i></span> Rekap Matriks TNA
+                </a>
+            </div>
             <?php if ($__role === 'super_admin'): ?>
             <div class="nav-item">
                 <a href="<?= base_url('surat-kehadiran') ?>" class="nav-link-custom <?= (in_array('surat-kehadiran', $__cur)) ? 'active' : '' ?>">
@@ -477,7 +482,7 @@ $__noSidebar = ($__role === 'pegawai');
                 </a>
                 <?php endif; ?>
                 <?php if (! empty($back_url)): ?>
-                <a href="<?= base_url($back_url) ?>" class="btn-back"><i class="fas fa-arrow-left"></i> Kembali</a>
+                <a href="<?= base_url($back_url) ?>" id="topbarBackBtn" class="btn-back"><i class="fas fa-arrow-left"></i> Kembali</a>
                 <?php endif; ?>
                 <span class="page-title">
                     <i class="<?= esc($title_icon ?? 'fas fa-id-card', 'attr') ?>" style="color:var(--accent);margin-right:8px;"></i>
@@ -603,6 +608,96 @@ $(document).ready(function () {
         window.simpegCalendar.render();
     }
 });
+</script>
+<script>
+(function () {
+    var STACK_KEY = 'simpeg_back_stack_' + <?= json_encode((string) ($__role ?? '') . '_' . (string) ($__nip ?? '')) ?>;
+    var DASH_URL  = <?= json_encode(match ($__role) {
+        'super_admin' => base_url('dashboard/super-admin'),
+        'admin'       => base_url('dashboard/admin'),
+        'kepala'      => base_url('dashboard/kepala'),
+        default       => $__nip ? base_url('pegawai/profil/' . urlencode((string) $__nip)) : base_url(),
+    }) ?>;
+
+    function normUrl(u) {
+        try {
+            var parsed = new URL(u, window.location.origin);
+            var p = parsed.pathname.replace(/\/+$/, '') || '/';
+            return parsed.origin + p + parsed.search;
+        } catch (e) {
+            return String(u || '');
+        }
+    }
+
+    function readStack() {
+        try {
+            var raw = sessionStorage.getItem(STACK_KEY);
+            var arr = raw ? JSON.parse(raw) : [];
+            return Array.isArray(arr) ? arr : [];
+        } catch (e) {
+            return [];
+        }
+    }
+
+    function writeStack(arr) {
+        try {
+            if (arr.length > 25) arr = arr.slice(arr.length - 25);
+            sessionStorage.setItem(STACK_KEY, JSON.stringify(arr));
+        } catch (e) {}
+    }
+
+    var curUrl  = normUrl(window.location.href);
+    var dashUrl = normUrl(DASH_URL);
+    var stack   = readStack();
+
+    if (curUrl === dashUrl) {
+        stack = [curUrl];
+    } else {
+        var idx = stack.lastIndexOf(curUrl);
+        if (idx !== -1) {
+            stack = stack.slice(0, idx + 1);
+        } else {
+            if (stack.length === 0 && document.referrer) {
+                var refNorm = normUrl(document.referrer);
+                if (refNorm.indexOf(window.location.origin) === 0 && refNorm !== curUrl) {
+                    stack.push(refNorm);
+                }
+            }
+            stack.push(curUrl);
+        }
+    }
+    writeStack(stack);
+
+    var backBtn = document.getElementById('topbarBackBtn');
+    if (backBtn) {
+        if (stack.length >= 2) {
+            var prevUrl = stack[stack.length - 2];
+            if (prevUrl && prevUrl !== curUrl) {
+                backBtn.setAttribute('href', prevUrl);
+            }
+        }
+        backBtn.addEventListener('click', function (e) {
+            if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.button !== 0) return;
+            var curStack = readStack();
+            if (curStack.length >= 2) {
+                curStack.pop();
+                writeStack(curStack);
+            }
+        });
+    }
+
+    document.querySelectorAll('#sidebar a.nav-link-custom').forEach(function (link) {
+        link.addEventListener('click', function () {
+            writeStack(dashUrl ? [dashUrl] : []);
+        });
+    });
+
+    document.querySelectorAll('form .btn-logout').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            try { sessionStorage.removeItem(STACK_KEY); } catch (e) {}
+        });
+    });
+})();
 </script>
 <?= $this->renderSection('scripts') ?>
 </body>
